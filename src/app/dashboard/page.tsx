@@ -1375,6 +1375,7 @@ export default function CustomerDashboard() {
                                         colors={item.productId?.colors}
                                         listingMode={item.productId?.listingMode}
                                         whatsappLeadAvailable={item.productId?.whatsappLeadAvailable}
+                                        hidePrice={item.productId?.hidePrice}
                                     />
                                 ))
                             ) : (

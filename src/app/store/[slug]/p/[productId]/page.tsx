@@ -20,12 +20,14 @@ import {
 import { getStoreReturn, markStoreScrollRestore } from '@/lib/store-return';
 import { resolveStoreTheme } from '@/lib/store-theme';
 import { WhatsAppLeadButton } from '@/components/WhatsAppLeadButton';
+import { WhatsAppLeadNotice } from '@/components/WhatsAppLeadNotice';
 import { notifyVendorWhatsappPaused, showsShopCheckout, showsWhatsappLead } from '@/lib/whatsapp-clicks';
 
 type ProductDetail = {
   _id: string;
   name: string;
   price: number;
+  hidePrice?: boolean;
   description?: string;
   images?: string[];
   sizes?: string[];
@@ -556,7 +558,7 @@ export default function StoreProductPage() {
               {product.name}
             </h1>
             <p className="mt-3 text-2xl font-black text-slate-900">
-              GHS {Number(product.price).toLocaleString()}
+              {product.hidePrice ? 'Ask for price' : `GHS ${Number(product.price).toLocaleString()}`}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-4 text-slate-400">
               <span
@@ -642,16 +644,19 @@ export default function StoreProductPage() {
           <div className="flex flex-col gap-3 pt-2">
             {showsWhatsappLead(product.listingMode) && (
               product.whatsappLeadAvailable && !leadHidden ? (
-                <WhatsAppLeadButton
-                  productId={product._id}
-                  label="WhatsApp vendor"
-                  onUnavailable={() => {
-                    setLeadHidden(true);
-                    notifyVendorWhatsappPaused(vendorIdStr);
-                  }}
-                  className="w-full px-8 py-4 rounded-full text-[11px]"
-                />
-              ) : !showsShopCheckout(product.listingMode) ? (
+                <>
+                  <WhatsAppLeadButton
+                    productId={product._id}
+                    label="Buy now"
+                    onUnavailable={() => {
+                      setLeadHidden(true);
+                      notifyVendorWhatsappPaused(vendorIdStr);
+                    }}
+                    className="w-full px-8 py-4 rounded-full text-[11px]"
+                  />
+                  <WhatsAppLeadNotice />
+                </>
+              ) :!showsShopCheckout(product.listingMode) ? (
                 <p className="text-center text-sm font-semibold text-slate-400 py-4">
                   WhatsApp contact is paused until this vendor recharges.
                 </p>

@@ -16,6 +16,7 @@ export function mapApiProductToVendorProduct(prod: any): VendorProduct {
     sales: 0,
     quantity: prod.stock,
     trackStock: prod.trackStock !== false,
+    hidePrice: prod.hidePrice === true,
     tailoringTime: prod.tailoringTime || '3 Days',
     region: prod.region || 'Greater Accra',
     description: prod.description || '',

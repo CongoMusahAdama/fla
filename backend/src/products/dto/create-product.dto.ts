@@ -17,6 +17,10 @@ export class CreateProductDto {
     @IsOptional()
     originalPrice?: number;
 
+    @IsBoolean()
+    @IsOptional()
+    hidePrice?: boolean;
+
     @IsString()
     @IsNotEmpty()
     category: string;

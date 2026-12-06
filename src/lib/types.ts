@@ -20,6 +20,8 @@ export interface Product {
   city?: string;
   area?: string;
   trackStock?: boolean;
+  /** Vendor chose to hide the price; show "Ask for price". */
+  hidePrice?: boolean;
   vendorBio?: string;
   vendorDocumented?: boolean;
   vendorTier?: 'low' | 'high';

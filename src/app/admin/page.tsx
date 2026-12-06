@@ -865,9 +865,6 @@ export default function AdminDashboard() {
     const statsCards = [
         { id: 'dashboard' as const, label: 'People Today', value: (adminData?.peopleToday ?? 0).toLocaleString(), icon: Users, iconWrap: 'bg-sky-50', iconColor: 'text-sky-600' },
         { id: 'customers' as const, label: 'New Accounts Today', value: (adminData?.newAccountsToday ?? 0).toLocaleString(), icon: User, iconWrap: 'bg-indigo-50', iconColor: 'text-indigo-600' },
-        { id: 'orders' as const, label: 'Platform Commission', value: `GH₵ ${adminData?.totalCommission?.toLocaleString() || '0'}`, icon: ShieldCheck, iconWrap: 'bg-violet-50', iconColor: 'text-violet-600' },
-        { id: 'orders' as const, label: 'Total Revenue', value: `GH₵ ${adminData?.totalRevenue?.toLocaleString() || '0'}`, icon: Wallet, iconWrap: 'bg-amber-50', iconColor: 'text-amber-600' },
-        { id: 'orders' as const, label: 'Total Orders', value: adminData?.totalOrders?.toString() || '0', icon: ShoppingBag, iconWrap: 'bg-sky-50', iconColor: 'text-sky-600' },
         { id: 'vendors' as const, label: 'Total Vendors', value: adminData?.totalVendors?.toString() || '0', icon: ShieldCheck, iconWrap: 'bg-fuchsia-50', iconColor: 'text-fuchsia-600' },
         { id: 'products' as const, label: 'Total Products', value: adminData?.totalProducts?.toString() || '0', icon: Package, iconWrap: 'bg-emerald-50', iconColor: 'text-emerald-600' },
     ];

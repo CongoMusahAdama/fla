@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getMarketplaceReturn, getProductNavOrigin, markMarketplaceScrollRestore } from '@/lib/marketplace-return';
 import { storeHomePath } from '@/lib/storefront';
 import { WhatsAppLeadButton } from '@/components/WhatsAppLeadButton';
+import { WhatsAppLeadNotice } from '@/components/WhatsAppLeadNotice';
 import { notifyVendorWhatsappPaused, showsShopCheckout, showsWhatsappLead } from '@/lib/whatsapp-clicks';
 
 const apiBase = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
@@ -400,7 +401,7 @@ function ProductContent() {
           <div className="mb-6">
             <h1 className="text-3xl sm:text-4xl font-black text-slate-900 leading-[1.1] tracking-tighter mb-4">{product.name}</h1>
             <div className="flex items-center gap-4">
-              <span className="text-3xl font-black text-slate-900">GHS {product.price.toFixed(2)}</span>
+              <span className="text-3xl font-black text-slate-900">{product.hidePrice ? 'Ask for price' : `GHS ${product.price.toFixed(2)}`}</span>
               {soldOut && <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-red-100 text-red-600">Sold Out</span>}
             </div>
           </div>
@@ -467,16 +468,19 @@ function ProductContent() {
             <div className="flex flex-col gap-3">
               {showsWhatsappLead(product.listingMode) && (
                 product.whatsappLeadAvailable && !leadHidden ? (
-                  <WhatsAppLeadButton
-                    productId={product._id}
-                    label="WhatsApp vendor"
-                    onUnavailable={() => {
-                      setLeadHidden(true);
-                      notifyVendorWhatsappPaused(vendorIdStr);
-                    }}
-                    className="w-full h-14 rounded-2xl text-sm"
-                  />
-                ) : !showsShopCheckout(product.listingMode) ? (
+                  <>
+                    <WhatsAppLeadButton
+                      productId={product._id}
+                      label="Buy now"
+                      onUnavailable={() => {
+                        setLeadHidden(true);
+                        notifyVendorWhatsappPaused(vendorIdStr);
+                      }}
+                      className="w-full h-14 rounded-2xl text-sm"
+                    />
+                    <WhatsAppLeadNotice />
+                  </>
+                ) :!showsShopCheckout(product.listingMode) ? (
                   <p className="text-center text-sm font-semibold text-slate-400 py-4">
                     WhatsApp contact is paused until this vendor recharges.
                   </p>

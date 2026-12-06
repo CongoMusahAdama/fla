@@ -17,6 +17,10 @@ export class Product {
     @Prop()
     originalPrice?: number;
 
+    /** True when the vendor wants buyers to ask for the price on WhatsApp. */
+    @Prop({ default: false })
+    hidePrice: boolean;
+
     @Prop({ required: true })
     category: string;
 

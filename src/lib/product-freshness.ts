@@ -1,5 +1,5 @@
-/** Products newer than this count as "New arrival" in the UI and API filter. */
-export const NEW_ARRIVAL_MAX_AGE_DAYS = 30;
+/** Products added within the last day count as "New arrival" (badge and filter). After that the badge drops off. */
+export const NEW_ARRIVAL_MAX_AGE_DAYS = 1;
 
 export function isNewArrivalProduct(createdAt?: string | Date | null): boolean {
   if (!createdAt) return false;

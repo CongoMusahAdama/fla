@@ -757,6 +757,7 @@ function ShopContent() {
                                     createdAt={product.createdAt}
                                     listingMode={product.listingMode}
                                     whatsappLeadAvailable={product.whatsappLeadAvailable}
+                                    hidePrice={product.hidePrice}
                                 />
                             ))}
                         </div>

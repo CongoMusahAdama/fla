@@ -3,7 +3,7 @@ import { Document, Types } from 'mongoose';
 
 export type WhatsappClickLogDocument = WhatsappClickLog & Document;
 
-/** One charged lead per buyer phone per vendor. Later taps from that number are free. */
+/** One charged lead per buyer phone per vendor per month. Later taps that month are free. */
 @Schema({ timestamps: true })
 export class WhatsappClickLog {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -16,7 +16,7 @@ export class WhatsappClickLog {
   @Prop({ required: true })
   actorKey: string;
 
-  /** Stable per vendor and buyer phone so the same number cannot be charged twice. */
+  /** Vendor + buyer phone + month, so the same number is charged at most once a month. */
   @Prop({ required: true })
   buyerKey: string;
 

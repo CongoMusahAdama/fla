@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { BackToTop } from "@/components/BackToTop";
+import { PwaRegister } from "@/components/PwaRegister";
 import ChatSupport from "@/components/ChatSupport";
 import Navbar from "@/components/Navbar";
 import { CookieNotice } from "@/components/CookieNotice";
@@ -12,14 +14,25 @@ import { Suspense } from "react";
 export const metadata: Metadata = {
   title: "FLA Purchase | Exclusive Designs & Quality Brands",
   description: "Your Style, Curated and Delivered.",
+  applicationName: "Flamingo",
+  // The name iPhones suggest under "Add to Home Screen".
+  appleWebApp: {
+    capable: true,
+    title: "Flamingo",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: [
-      { url: '/logo.jpeg' },
-      { url: '/logo.jpeg', sizes: '32x32', type: 'image/jpeg' },
+      { url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    shortcut: '/logo.jpeg',
-    apple: '/logo.jpeg',
+    shortcut: '/icons/favicon-48.png',
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -40,6 +53,8 @@ export default function RootLayout({
             <CookieNotice />
             <DailyVisitPing />
             <ChatSupport />
+            <BackToTop />
+            <PwaRegister />
           </CartProvider>
         </AuthProvider>
       </body>

@@ -21,6 +21,11 @@ export function accraDayKey(date = new Date()): string {
   }).format(date);
 }
 
+/** Calendar month in Ghana (e.g. "2026-12"). A buyer number counts once per vendor each month. */
+export function accraMonthKey(date = new Date()): string {
+  return accraDayKey(date).slice(0, 7);
+}
+
 export type ListingMode = 'shop' | 'contact' | 'both';
 
 export function normalizeListingMode(value: unknown): ListingMode {

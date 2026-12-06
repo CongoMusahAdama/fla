@@ -15,7 +15,7 @@ type WhatsAppLeadButtonProps = {
 
 export function WhatsAppLeadButton({
   productId,
-  label = "WhatsApp vendor",
+  label = "Buy now",
   className = "",
   onUnavailable,
 }: WhatsAppLeadButtonProps) {
@@ -30,9 +30,34 @@ export function WhatsAppLeadButton({
         title: "Your WhatsApp number",
         input: "tel",
         inputPlaceholder: "024XXXXXXX",
+        inputAttributes: { inputmode: "numeric", autocomplete: "tel", maxlength: "13" },
         showCancelButton: true,
         confirmButtonText: "Continue",
         confirmButtonColor: "#0f172a",
+        didOpen: (popup) => {
+          // Rounded corners, like the WhatsApp icon.
+          popup.style.borderRadius = "28px";
+          popup.querySelectorAll<HTMLElement>(".swal2-confirm, .swal2-cancel").forEach((btn) => {
+            btn.style.borderRadius = "9999px";
+          });
+          const input = Swal.getInput();
+          if (!input) return;
+          input.style.borderRadius = "18px";
+          input.style.transition = "border-color .2s, box-shadow .2s, transform .15s";
+          let wasComplete = false;
+          input.addEventListener("input", () => {
+            const complete = input.value.replace(/\D/g, "").length >= 10;
+            // A light green glow and a small bounce once the number is complete.
+            input.style.borderColor = complete ? "#25D366" : "";
+            input.style.boxShadow = complete ? "0 0 0 4px rgba(37, 211, 102, 0.25)" : "";
+            if (complete && !wasComplete) {
+              input.style.transform = "scale(1.03)";
+              setTimeout(() => (input.style.transform = ""), 150);
+              navigator.vibrate?.(30);
+            }
+            wasComplete = complete;
+          });
+        },
         inputValidator: (value) => {
           const digits = String(value || "").replace(/\D/g, "");
           if (digits.length < 10) return "Enter a WhatsApp number";

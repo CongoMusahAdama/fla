@@ -55,9 +55,10 @@ interface ProductCardProps {
     variantStock?: Record<string, number>;
     listingMode?: 'shop' | 'contact' | 'both';
     whatsappLeadAvailable?: boolean;
+    hidePrice?: boolean;
 }
 
-export default React.memo(function ProductCard({ id, name, price, images, sizes = [], imageLabels, duration = '6-7 working days', stock, index, vendorId, initialWishlistState = false, description, vendorName, uniqueVendorId, storeSlug, hasSizes = true, hasColors = true, colors = [], vendorRegion, vendorCity, vendorArea, trackStock, vendorBio, vendorDocumented, vendorTier, createdAt, colorStock, sizeStock, variantStock, listingMode = 'shop', whatsappLeadAvailable }: ProductCardProps) {
+export default React.memo(function ProductCard({ id, name, price, images, sizes = [], imageLabels, duration = '6-7 working days', stock, index, vendorId, initialWishlistState = false, description, vendorName, uniqueVendorId, storeSlug, hasSizes = true, hasColors = true, colors = [], vendorRegion, vendorCity, vendorArea, trackStock, vendorBio, vendorDocumented, vendorTier, createdAt, colorStock, sizeStock, variantStock, listingMode = 'shop', whatsappLeadAvailable, hidePrice = false }: ProductCardProps) {
     const isBatch = false;
     const currentPrice = price;
 
@@ -958,8 +959,12 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
 
                     <div className="flex justify-between items-center py-1">
                         <div className="flex flex-col">
+                            {hidePrice ? (
+                                <span className="font-sans font-black text-slate-900 text-sm tracking-tight">Ask for price</span>
+                            ) : (<>
                             <span className="text-slate-300 line-through text-[9px] font-bold leading-none">GH₵{Math.round(price * 1.15)}</span>
                             <span className="font-sans font-black text-slate-900 text-base tracking-tight">GH₵{price}</span>
+                            </>)}
                         </div>
                         <div className="flex flex-col items-end">
                             <span className={`text-[9px] font-black uppercase tracking-wide ${selectionStock > 5 ? 'text-emerald-500' : 'text-orange-500'}`}>
@@ -1016,7 +1021,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                             leadAvailable ? (
                                 <WhatsAppLeadButton
                                     productId={id}
-                                    label="WhatsApp"
+                                    label="Buy now"
                                     onUnavailable={() => {
                                         setLeadAvailable(false);
                                         notifyVendorWhatsappPaused(vendorId);
@@ -1167,7 +1172,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                             )}
                             <div className="flex items-start justify-between gap-3">
                                 <h2 className="text-lg font-bold text-slate-900 leading-tight line-clamp-2 flex-1">{name}</h2>
-                                <p className="text-lg font-black text-slate-900 shrink-0">GH₵{price.toLocaleString()}</p>
+                                <p className="text-lg font-black text-slate-900 shrink-0">{hidePrice ? 'Ask for price' : `GH₵${price.toLocaleString()}`}</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
                                 <span className={`font-semibold ${stock > 0 ? (trackStock !== false && stock <= 5 ? 'text-amber-600' : 'text-emerald-600') : 'text-red-500'}`}>
@@ -1213,7 +1218,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
 
                             <div className="flex-1 overflow-y-auto overscroll-contain px-5 md:px-8 py-4 space-y-5 md:space-y-6">
                                 <div className="hidden md:flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                                    <p className="text-2xl md:text-3xl font-bold text-slate-900">GH₵{price.toLocaleString()}</p>
+                                    <p className="text-2xl md:text-3xl font-bold text-slate-900">{hidePrice ? 'Ask for price' : `GH₵${price.toLocaleString()}`}</p>
                                     <span className={`text-sm font-medium ${stock > 0 ? (trackStock !== false && stock <= 5 ? 'text-amber-600' : 'text-emerald-600') : 'text-red-500'}`}>
                                         {stock <= 0 ? 'Sold out' : trackStock === false ? 'In stock' : `${stock} in stock`}
                                     </span>
@@ -1320,7 +1325,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                                         leadAvailable ? (
                                             <WhatsAppLeadButton
                                                 productId={id}
-                                                label="WhatsApp vendor"
+                                                label="Buy now"
                                                 onUnavailable={() => {
                                                     setLeadAvailable(false);
                                                     notifyVendorWhatsappPaused(vendorId);

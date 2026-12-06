@@ -78,6 +78,7 @@ function VendorDashboardInner() {
     const [formListingMode, setFormListingMode] = useState<ListingMode>('shop');
     const [formQuantity, setFormQuantity] = useState('');
     const [formTrackStock, setFormTrackStock] = useState(true);
+    const [formShowPrice, setFormShowPrice] = useState(true);
     const vendorProductCategories = PRODUCT_CATEGORIES.filter((c) => c !== 'All Product');
 
     const [formNarrative, setFormNarrative] = useState('');
@@ -541,7 +542,7 @@ function VendorDashboardInner() {
     };
 
     const handleAddOrEditProduct = async () => {
-        if (!formName || !formPrice || !formNarrative) {
+        if (!formName || (formShowPrice && !formPrice) || !formNarrative) {
             Swal.fire({ icon: 'error', title: 'Missing Info', text: 'Please fill in all core fields (name, price, description).' });
             return;
         }
@@ -591,7 +592,8 @@ function VendorDashboardInner() {
                 credentials: 'include',
                 body: JSON.stringify({
                     name: formName,
-                    price: parseFloat(formPrice),
+                    price: parseFloat(formPrice) || 0,
+                    hidePrice: !formShowPrice,
                     category: formCategory,
                     listingMode: 'contact',
                     ...stockMapsForSave(),
@@ -929,6 +931,7 @@ function VendorDashboardInner() {
         setFormListingMode('shop');
         setFormQuantity('');
         setFormTrackStock(true);
+        setFormShowPrice(true);
 
         setFormNarrative('');
         setFormImages([]);
@@ -1125,6 +1128,7 @@ function VendorDashboardInner() {
                                     setFormCategory(p.category);
                                     setFormListingMode(listingModeFromApi(p.listingMode));
                                     setFormTrackStock(p.trackStock !== false);
+                                    setFormShowPrice(p.hidePrice !== true);
                                     setFormQuantity(p.trackStock === false ? '' : p.quantity.toString());
 
                                     setFormNarrative(p.description);
@@ -1162,6 +1166,7 @@ function VendorDashboardInner() {
                             setFormCategory(p.category);
                             setFormListingMode(listingModeFromApi(p.listingMode));
                             setFormTrackStock(p.trackStock !== false);
+                                    setFormShowPrice(p.hidePrice !== true);
                             setFormQuantity(p.trackStock === false ? '' : p.quantity.toString());
                             setFormNarrative(p.description);
                             setFormImages(p.images?.map((img: any) => typeof img === 'string' ? img : img.url) || []);
@@ -1551,7 +1556,15 @@ function VendorDashboardInner() {
                                     <input id="p-name" name="name" type="text" placeholder="e.g. Traditional Smock" value={formName} onChange={(e) => setFormName(e.target.value)} className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-slate-900/10 h-14" />
                                 </div>
                                 <div className="space-y-4">
-                                    <label htmlFor="p-price" className="text-[12px] font-black text-slate-900 uppercase tracking-widest ml-1 cursor-pointer">Price (GH₵)</label>
+                                    <div className="flex items-center justify-between">
+                                        <label htmlFor="p-price" className="text-[12px] font-black text-slate-900 uppercase tracking-widest ml-1 cursor-pointer">Price (GH₵)</label>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] font-bold text-slate-400">{formShowPrice ? 'SHOWN' : 'HIDDEN'}</span>
+                                            <button type="button" aria-label="Show price to buyers" aria-pressed={formShowPrice} onClick={() => setFormShowPrice(!formShowPrice)} className={`w-12 h-6 rounded-full transition-all relative ${formShowPrice ? 'bg-slate-900' : 'bg-slate-200'}`}>
+                                                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${formShowPrice ? 'left-[26px]' : 'left-1'}`} />
+                                            </button>
+                                        </div>
+                                    </div>
                                     <input 
                                         id="p-price" 
                                         name="price" 
@@ -1561,6 +1574,9 @@ function VendorDashboardInner() {
                                         onChange={(e) => setFormPrice(e.target.value)} 
                                         className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-slate-900/10 h-14" 
                                     />
+                                    {!formShowPrice && (
+                                        <p className="text-[10px] font-bold text-slate-500 ml-1">Price hidden. Buyers see &quot;Ask for price&quot; and reach you on WhatsApp. Price is optional.</p>
+                                    )}
                                 </div>
                             </div>
 

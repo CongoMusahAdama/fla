@@ -106,6 +106,7 @@ export interface Product {
   sales: number;
   quantity: number;
   trackStock?: boolean;
+  hidePrice?: boolean;
   tailoringTime: string;
   region: string;
   description: string;
@@ -229,7 +230,7 @@ export const VendorProducts: React.FC<VendorProductsProps> = ({
                   WhatsApp on every listing
                 </p>
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-black text-slate-900">GH₵ {product.price}</p>
+                  <p className="text-sm font-black text-slate-900">GH₵ {product.price}{product.hidePrice && <span className="ml-2 text-[10px] font-bold text-slate-400 uppercase">Hidden</span>}</p>
                   <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-tighter ${
                     product.quantity === 0 
                       ? 'text-red-500 bg-red-50' 

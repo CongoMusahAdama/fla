@@ -53,6 +53,7 @@ type StoreProduct = {
   _id: string;
   name: string;
   price: number;
+  hidePrice?: boolean;
   category?: string;
   images?: string[];
   stock?: number;
@@ -552,7 +553,7 @@ export default function VendorStorePage() {
                     {product.name}
                   </h3>
                   <p className="mt-1 text-sm font-black text-slate-900">
-                    GHS {Number(product.price).toLocaleString()}
+                    {product.hidePrice ? 'Ask for price' : `GHS ${Number(product.price).toLocaleString()}`}
                   </p>
                   <p
                     className={`mt-1 text-[9px] font-black uppercase tracking-widest ${
@@ -575,7 +576,7 @@ export default function VendorStorePage() {
                   {leadsOpen ? (
                     <WhatsAppLeadButton
                       productId={product._id}
-                      label="WhatsApp"
+                      label="Buy now"
                       onUnavailable={() => {
                         setLeadsClosed(true);
                         notifyVendorWhatsappPaused(vendor._id);

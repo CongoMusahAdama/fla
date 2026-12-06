@@ -9,17 +9,17 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { isVendorDocumented } from '../common/vendor-trust.util';
 import { normalizeProductStockPayload } from './product-stock.util';
 import { TtlCache } from '../common/ttl-cache.util';
-import { accraDayKey, normalizeListingMode, showsWhatsappLead } from '../common/whatsapp-clicks.util';
+import { accraDayKey, accraMonthKey, normalizeListingMode, showsWhatsappLead } from '../common/whatsapp-clicks.util';
 import { normalizeWhatsAppPhone } from '../common/whatsapp.util';
 
 const VENDOR_POPULATE_FIELDS =
   'uniqueVendorId region city area location bio shopName vendorTier businessRegistration businessRegistrationApprovedAt businessRegistrationSubmittedAt storeSlug phone whatsappClickBalance';
 
 const LIST_PRODUCT_FIELDS =
-  'name price images imageLabels sizes stock trackStock colorStock sizeStock variantStock vendorId vendorName uniqueVendorId description hasSizes hasColors colors tailoringTime region city area vendorLocation vendorBio vendorTier storeSlug category listingMode rating reviewCount originalPrice isFeatured createdAt isActive';
+  'name price images imageLabels sizes stock trackStock colorStock sizeStock variantStock vendorId vendorName uniqueVendorId description hasSizes hasColors colors tailoringTime region city area vendorLocation vendorBio vendorTier storeSlug category listingMode rating reviewCount originalPrice hidePrice isFeatured createdAt isActive';
 
 /** Match frontend `NEW_ARRIVAL_MAX_AGE_DAYS` in src/lib/product-freshness.ts */
-const NEW_ARRIVAL_MAX_AGE_DAYS = 30;
+const NEW_ARRIVAL_MAX_AGE_DAYS = 1;
 
 /** Same search/browse query → reuse result briefly (helps 100 people searching the same term). */
 const CATALOG_CACHE_TTL_MS = 12_000;
@@ -345,6 +345,8 @@ export class ProductsService implements OnModuleInit {
     }
     if (Object.keys(price).length > 0) {
       filters.price = price;
+      // A hidden price should not show up under a price range.
+      filters.hidePrice = { $ne: true };
     }
 
     return filters;
@@ -504,8 +506,9 @@ export class ProductsService implements OnModuleInit {
 
   /**
    * Open the vendor WhatsApp.
-   * One buyer phone is charged once for that vendor. A later tap from the same
-   * number still opens the chat and does not spend another click.
+   * One buyer phone is charged once per vendor per calendar month (Ghana time).
+   * A later tap from the same number that month still opens the chat and does
+   * not spend another click. Next month it counts again.
    */
   async consumeWhatsappClick(
     productId: string,
@@ -559,11 +562,12 @@ export class ProductsService implements OnModuleInit {
     }
 
     const actorKey = `phone:${buyerPhone}`;
-    const buyerKey = `vendor:${String(product.vendorId)}:${actorKey}`;
+    // The month is part of the key, so the same number is charged again next month.
+    const buyerKey = `vendor:${String(product.vendorId)}:${actorKey}:month:${accraMonthKey()}`;
     const liveBalance = Number((vendor as any)?.whatsappClickBalance || 0);
 
     const already = await this.whatsappClickLogModel
-      .findOne({ vendorId: product.vendorId, actorKey })
+      .findOne({ buyerKey })
       .select('_id')
       .lean()
       .exec();

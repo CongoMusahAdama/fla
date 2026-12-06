@@ -17,7 +17,7 @@ import { shareVendorWhatsappLead } from '@/lib/whatsapp-clicks';
 
 const HOME_PAGE_SIZE = 12;
 
-/** User chose "latest uploads" without the 30-day new-arrival window. */
+/** User chose "latest uploads" without the one-day new-arrival window. */
 const HOME_LATEST_ALL = '__latest__';
 
 function resolveHomeShelfFilter(filt: string, cat: string, region: string): string {
@@ -106,25 +106,10 @@ export default function Home() {
     setLoading(true);
     setPage(1);
     try {
-      let res = await fetch(buildProductsUrl(cat, filt, region, 1, area, city));
-      let data = res.ok ? await res.json() : null;
-      let list: Product[] = Array.isArray(data) ? data : (data?.products || []);
-
-      // If the default new-arrival shelf is empty, fall back to all listings by upload date
-      if (
-        list.length === 0 &&
-        !area &&
-        !city &&
-        !region &&
-        resolveHomeShelfFilter(filt, cat, region) === 'New Arrival'
-      ) {
-        const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-        res = await fetch(`${api}/products?page=1&limit=${HOME_PAGE_SIZE}&sort=latest`);
-        if (res.ok) {
-          data = await res.json();
-          list = Array.isArray(data) ? data : (data?.products || []);
-        }
-      }
+      // When "New Arrival" is tapped, show only today's uploads, even if that is none.
+      const res = await fetch(buildProductsUrl(cat, filt, region, 1, area, city));
+      const data = res.ok ? await res.json() : null;
+      const list: Product[] = Array.isArray(data) ? data : (data?.products || []);
 
       if (data || list.length) {
         const totalPages = Array.isArray(data) ? 1 : (data?.totalPages || 1);
@@ -264,7 +249,7 @@ export default function Home() {
             <div className="flex flex-col sm:flex-row gap-3 sm:items-center border-t border-slate-200/60 pt-3">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1">
                 <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                  Sort
+                  Show
                 </span>
                 {PRODUCT_FILTERS.map((filt) => {
                   const shelfFilter = homeShelfFilterForUi(activeFilter, activeCategory, activeRegion);
@@ -393,13 +378,23 @@ export default function Home() {
                   createdAt={product.createdAt}
                   listingMode={product.listingMode}
                   whatsappLeadAvailable={product.whatsappLeadAvailable}
+                  hidePrice={product.hidePrice}
                   index={index % HOME_PAGE_SIZE}
                 />
               ))
             ) : (
               <div className="col-span-full py-20 text-center text-slate-400">
-                <p className="font-heading text-lg font-bold text-slate-900">No products found</p>
-                <p className="text-sm mt-1">Try another category or region.</p>
+                {homeShelfFilterForUi(activeFilter, activeCategory, activeRegion) === 'New Arrival' ? (
+                  <>
+                    <p className="font-heading text-lg font-bold text-slate-900">No new arrivals today</p>
+                    <p className="text-sm mt-1">Items added in the last 24 hours show here. Tap New Arrival again to see everything.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-heading text-lg font-bold text-slate-900">No products found</p>
+                    <p className="text-sm mt-1">Try another category or region.</p>
+                  </>
+                )}
               </div>
             )}
           </div>
