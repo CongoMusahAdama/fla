@@ -22,6 +22,7 @@ import { CommonModule } from './common/common.module';
 import { LogisticsModule } from './logistics/logistics.module';
 import { BillboardsModule } from './billboards/billboards.module';
 import { ReferralModule } from './referral/referral.module';
+import { CommunityModule } from './community/community.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { ReferralModule } from './referral/referral.module';
     LogisticsModule,
     BillboardsModule,
     ReferralModule,
+    CommunityModule,
   ],
   controllers: [AppController, CronController],
   providers: [

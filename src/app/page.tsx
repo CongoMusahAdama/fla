@@ -4,7 +4,8 @@ import Hero from "@/components/Hero";
 import ProductCard from "@/components/ProductCard";
 import Footer from "@/components/Footer";
 import ProcessSection from "@/components/ProcessSection";
-import { ChevronDown, LayoutGrid, List, MapPin, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronDown, LayoutGrid, List, MapPin, MessagesSquare, SlidersHorizontal } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { Product } from '@/lib/types';
 import { PRODUCT_FILTERS } from '@/lib/constants';
@@ -251,7 +252,7 @@ export default function Home() {
                 <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
                   Show
                 </span>
-                {PRODUCT_FILTERS.map((filt) => {
+                {PRODUCT_FILTERS.filter((filt) => filt === 'New Arrival').map((filt) => {
                   const shelfFilter = homeShelfFilterForUi(activeFilter, activeCategory, activeRegion);
                   const isActive = shelfFilter === filt;
                   return (
@@ -275,6 +276,13 @@ export default function Home() {
                   </button>
                   );
                 })}
+                <Link
+                  href="/community"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-white transition-all"
+                >
+                  <MessagesSquare className="w-3.5 h-3.5 text-brand-lemon" />
+                  Community
+                </Link>
               </div>
 
               <div className="relative shrink-0 sm:w-44">

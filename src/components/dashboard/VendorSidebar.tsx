@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { 
   LayoutDashboard, ShoppingBag,
   Settings, Wallet,
-  ArrowLeft, LogOut, HelpCircle,
+  ArrowLeft, LogOut, HelpCircle, MessagesSquare,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
@@ -29,6 +29,7 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
   const sidebarItems = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'products', label: 'Manage Your Shop', icon: ShoppingBag },
+    { id: 'community', label: 'Community', icon: MessagesSquare },
     { id: 'wallet', label: 'WhatsApp clicks', icon: Wallet },
     { id: 'settings', label: limitedMode ? 'Fix Application' : 'Studio Identity', icon: Settings },
     { id: 'help', label: 'Mastery Guide', icon: HelpCircle },

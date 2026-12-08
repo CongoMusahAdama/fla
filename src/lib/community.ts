@@ -1,0 +1,160 @@
+// Client helpers for the vendor community (posts, likes, comments).
+
+export const COMMUNITY_MAX_IMAGES = 4;
+
+export type CommunityPost = {
+  _id: string;
+  text: string;
+  images: string[];
+  region: string;
+  city: string;
+  area: string;
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
+  createdAt: string;
+  vendor: { _id: string; shopName: string; storeSlug: string; profileImage: string };
+};
+
+export type CommunityComment = {
+  _id: string;
+  text: string;
+  authorName: string;
+  isVendor: boolean;
+  storeSlug: string;
+  userId: string;
+  createdAt: string;
+};
+
+export type CommunityPage = { posts: CommunityPost[]; total: number; page: number; totalPages: number };
+
+const api = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+
+const DEVICE_KEY = 'fla-community-device';
+const GUEST_KEY = 'fla-community-guest';
+
+/** A random id this browser keeps so a guest's like counts once. */
+export function getDeviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+/** Remembers a guest's name and number so they only type it once. */
+export function getSavedGuest(): { name: string; phone: string } {
+  try {
+    const raw = localStorage.getItem(GUEST_KEY);
+    if (raw) {
+      const v = JSON.parse(raw);
+      return { name: String(v?.name || ''), phone: String(v?.phone || '') };
+    }
+  } catch {}
+  return { name: '', phone: '' };
+}
+
+export function saveGuest(name: string, phone: string) {
+  try {
+    localStorage.setItem(GUEST_KEY, JSON.stringify({ name, phone }));
+  } catch {}
+}
+
+function headers(token?: string | null, json = false): HeadersInit {
+  const h: Record<string, string> = {};
+  if (json) h['Content-Type'] = 'application/json';
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
+async function read<T>(res: Response): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+    throw new Error(msg || 'Something went wrong. Try again.');
+  }
+  return data as T;
+}
+
+export async function fetchCommunityPosts(
+  filters: { region?: string; city?: string; area?: string; vendorId?: string; page?: number },
+  token?: string | null,
+): Promise<CommunityPage> {
+  const q = new URLSearchParams();
+  if (filters.region) q.set('region', filters.region);
+  if (filters.city) q.set('city', filters.city);
+  if (filters.area) q.set('area', filters.area);
+  if (filters.vendorId) q.set('vendorId', filters.vendorId);
+  q.set('page', String(filters.page || 1));
+  const device = getDeviceId();
+  if (device) q.set('deviceId', device);
+  const res = await fetch(`${api()}/community/posts?${q}`, { headers: headers(token), cache: 'no-store' });
+  return read<CommunityPage>(res);
+}
+
+export async function createCommunityPost(text: string, images: string[], token: string) {
+  const res = await fetch(`${api()}/community/posts`, {
+    method: 'POST',
+    headers: headers(token, true),
+    body: JSON.stringify({ text, images }),
+  });
+  return read<CommunityPost>(res);
+}
+
+export async function deleteCommunityPost(postId: string, token: string) {
+  const res = await fetch(`${api()}/community/posts/${postId}`, { method: 'DELETE', headers: headers(token) });
+  return read<{ deleted: boolean }>(res);
+}
+
+export async function toggleCommunityLike(postId: string, token?: string | null) {
+  const res = await fetch(`${api()}/community/posts/${postId}/like`, {
+    method: 'POST',
+    headers: headers(token, true),
+    body: JSON.stringify(token ? {} : { deviceId: getDeviceId() }),
+  });
+  return read<{ liked: boolean; likeCount: number }>(res);
+}
+
+export async function fetchCommunityComments(postId: string) {
+  const res = await fetch(`${api()}/community/posts/${postId}/comments`, { cache: 'no-store' });
+  return read<CommunityComment[]>(res);
+}
+
+export async function addCommunityComment(
+  postId: string,
+  body: { text: string; name?: string; phone?: string },
+  token?: string | null,
+) {
+  const res = await fetch(`${api()}/community/posts/${postId}/comments`, {
+    method: 'POST',
+    headers: headers(token, true),
+    body: JSON.stringify(token ? { text: body.text } : body),
+  });
+  return read<CommunityComment>(res);
+}
+
+export async function deleteCommunityComment(commentId: string, token: string) {
+  const res = await fetch(`${api()}/community/comments/${commentId}`, { method: 'DELETE', headers: headers(token) });
+  return read<{ deleted: boolean }>(res);
+}
+
+/** "5m", "3h", "2d", or a date, like a social feed. */
+export function timeAgo(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '';
+  const s = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+export function placeLine(p: { area?: string; city?: string; region?: string }): string {
+  return [p.area, p.city, p.region].filter(Boolean).join(', ');
+}

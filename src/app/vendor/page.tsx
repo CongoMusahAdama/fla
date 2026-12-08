@@ -33,13 +33,14 @@ import { storeHomePath, storefrontUrl } from '@/lib/storefront';
 import { VARIANT_STOCK_SEP } from '@/lib/product-stock';
 import { mapApiProductToVendorProduct, parseProductsListResponse } from '@/lib/vendor-product-mapper';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
+import { CommunityFeed } from '@/components/community/CommunityFeed';
 
 const VENDOR_PRODUCTS_PAGE_SIZE = 24;
 
-type VendorSection = 'dashboard' | 'products' | 'wallet' | 'settings' | 'help';
+type VendorSection = 'dashboard' | 'products' | 'community' | 'wallet' | 'settings' | 'help';
 
 const VENDOR_SECTIONS: VendorSection[] = [
-    'dashboard', 'products', 'wallet', 'settings', 'help',
+    'dashboard', 'products', 'community', 'wallet', 'settings', 'help',
 ];
 
 const SUBSCRIPTION_ONE_TIME_GHS = 100;
@@ -1190,6 +1191,18 @@ function VendorDashboardInner() {
                 </div>
             );
             case 'settings': return <VendorSettings user={user} shopName={shopName} setShopName={setShopName} storeCategory={storeCategory} setStoreCategory={setStoreCategory} storeAccentColor={storeAccentColor} setStoreAccentColor={setStoreAccentColor} storeThemeColor={storeThemeColor} setStoreThemeColor={setStoreThemeColor} phone={phone} setPhone={setPhone} momoNumber={momoNumber} setMomoNumber={setMomoNumber} momoNetwork={momoNetwork} setMomoNetwork={setMomoNetwork} accountName={accountName} setAccountName={setAccountName} shopLocation={shopLocation} setShopLocation={setShopLocation} shopArea={shopArea} setShopArea={setShopArea} shopCity={shopCity} setShopCity={setShopCity} shopRegion={shopRegion} setShopRegion={setShopRegion} bio={bio} setBio={setBio} bannerImage={bannerImage} profileImage={profileImage} businessRegistration={businessRegistration} ghanaCardFront={ghanaCardFront} ghanaCardBack={ghanaCardBack} selfie={selfie} handleImageUpload={handleImageUpload} handleUpdateVendorProfile={handleUpdateVendorProfile} startOnDocuments={needsKycUpload} />;
+            case 'community': return (
+                <div className="max-w-2xl space-y-4">
+                    <div>
+                        <p className="text-sm text-slate-600">
+                            Post ideas, tips and updates. Buyers and other vendors can like and comment, and every post links to your shop.
+                            You can post text alone or text with up to 4 photos.
+                        </p>
+                        <Link href="/community" className="inline-block mt-2 text-xs font-black uppercase tracking-widest text-slate-900 underline">See the full community</Link>
+                    </div>
+                    <CommunityFeed vendorId={String(user?.id || user?._id || '')} showComposer emptyText="You haven't posted yet. Your posts will show here." />
+                </div>
+            );
             case 'help': return <VendorHelp />;
             default: return null;
         }

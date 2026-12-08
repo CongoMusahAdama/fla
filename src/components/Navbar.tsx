@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ComponentType } from 'react';
 import Link from 'next/link';
 import {
   Search,
@@ -9,8 +9,7 @@ import {
   Heart,
   LogOut,
   ChevronDown,
-  Zap,
-  Tag,
+  MessagesSquare,
   Clock,
   LayoutGrid,
 } from 'lucide-react';
@@ -267,9 +266,8 @@ export default function Navbar() {
         ? '/dashboard'
         : '/auth';
 
-  const navLinks = [
-    { name: 'Deals Today', href: '/shop?filter=On%20Discount', icon: Zap, kind: 'filter' as const, value: 'On Discount' },
-    { name: 'Best Sellers', href: '/shop?filter=Best%20Seller', icon: Tag, kind: 'filter' as const, value: 'Best Seller' },
+  const navLinks: { name: string; href: string; icon?: ComponentType<{ className?: string; strokeWidth?: number }>; kind: 'filter' | 'plain'; value: string }[] = [
+    { name: 'Community', href: '/community', icon: MessagesSquare, kind: 'plain' as const, value: '' },
     { name: 'Shop', href: '/shop', icon: undefined, kind: 'plain' as const, value: '' },
     { name: 'Process', href: '/#process', icon: undefined, kind: 'plain' as const, value: '' },
     { name: 'About', href: '/about', icon: undefined, kind: 'plain' as const, value: '' },
