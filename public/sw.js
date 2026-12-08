@@ -1,7 +1,7 @@
 // Flamingo service worker: makes the app installable and keeps the shell
 // loading on a weak connection. Never caches API calls, so prices, stock and
 // WhatsApp clicks are always live.
-const CACHE = "flamingo-v1";
+const CACHE = "flamingo-v2";
 const OFFLINE_URL = "/";
 
 self.addEventListener("install", (event) => {
@@ -46,4 +46,45 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
   }
+});
+
+// Phone notifications from FLA (e.g. "Kofi commented on your post").
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "Flamingo", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Flamingo";
+  const tasks = [
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
+      data: { url: data.url || "/" },
+      tag: data.tag || undefined,
+    }),
+  ];
+  // The red number on the app icon.
+  if (typeof data.badge === "number" && self.navigator && "setAppBadge" in self.navigator) {
+    tasks.push(data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge());
+  }
+  event.waitUntil(Promise.all(tasks).catch(() => {}));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if ("focus" in w) {
+          w.navigate(url).catch(() => {});
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

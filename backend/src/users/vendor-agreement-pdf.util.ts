@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { AGREEMENT_KEY_TERMS, agreementCommercialRows } from './vendor-agreement-terms';
 
 export type AgreementLetterPayload = {
   vendor: any;
@@ -17,14 +18,6 @@ export function buildVendorAgreementPdfBuffer(data: AgreementLetterPayload): Pro
 
     const v = data.vendor || {};
     const shop = v.shopName || v.name || 'Vendor';
-    const plan = v.subscriptionLabel || 'Lifetime Partner Plan';
-    const price = v.subscriptionPriceText || 'Free';
-    const starts = v.subscriptionStartsAt
-      ? new Date(v.subscriptionStartsAt).toLocaleDateString()
-      : '—';
-    const ends = v.subscriptionEndsAt
-      ? new Date(v.subscriptionEndsAt).toLocaleDateString()
-      : '—';
     const generated = new Date(data.generatedAt).toLocaleString();
 
     doc
@@ -91,45 +84,18 @@ export function buildVendorAgreementPdfBuffer(data: AgreementLetterPayload): Pro
     if (v.uniqueVendorId) doc.text(`Vendor ID: ${v.uniqueVendorId}`);
     if (v.storeSlug) doc.text(`Storefront: /store/${v.storeSlug}`);
 
-    section('2. Subscription plan');
-    const rows: Array<[string, string]> = [
-      ['Plan', plan],
-      ['Type', String(v.subscriptionPlan || 'lifetime').toUpperCase()],
-      ['Commercial terms', price],
-      ['Start date', starts],
-      ['Expiry', ends === '—' ? 'No expiry — lifetime access' : ends],
-    ];
-    rows.forEach(([label, value]) => {
+    section('2. Commercial terms');
+    agreementCommercialRows(v).forEach(([label, value]) => {
       doc.font('Helvetica-Bold').text(`${label}: `, { continued: true });
       doc.font('Helvetica').text(value);
     });
 
     section('3. Key terms');
-    const terms = [
-      [
-        'Marketplace & storefront.',
-        'Vendor may sell through the FLA marketplace and a dedicated storefront URL once identity documents are approved by FLA.',
-      ],
-      [
-        'Onboarding & KYC.',
-        'Vendor must upload valid identification and supporting business documents after first login. Product listing is unlocked only after FLA admin approval (typically within 4–5 hours of a complete submission).',
-      ],
-      [
-        'Payments.',
-        "Customer payments are processed via FLA's payment provider with an agreed platform split; Vendor payouts settle to the registered MoMo/bank account on file.",
-      ],
-      [
-        'Conduct.',
-        'Vendor agrees to fulfil orders accurately, honour stated lead times, and comply with FLA policies, including dispute resolution.',
-      ],
-      [
-        'Credentials.',
-        'Vendor will change the temporary password provided at onboarding and keep account access secure.',
-      ],
-    ];
+    const terms = AGREEMENT_KEY_TERMS;
     terms.forEach(([title, body]) => {
-      doc.font('Helvetica-Bold').text(title, { continued: true });
-      doc.font('Helvetica').text(` ${body}`, { align: 'justify', lineGap: 2 });
+      // The space goes on the bold part: PDFKit drops a leading space on the continued text.
+      doc.font('Helvetica-Bold').text(`${title} `, { continued: true });
+      doc.font('Helvetica').text(body, { align: 'justify', lineGap: 2 });
       doc.moveDown(0.5);
     });
 

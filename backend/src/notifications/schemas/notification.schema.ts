@@ -18,7 +18,13 @@ export class Notification {
     isRead: boolean;
 
     @Prop({ default: 'info' })
-    type: string; // e.g., 'order', 'payment', 'system'
+    type: string; // e.g., 'order', 'payment', 'system', 'community'
+
+    /** Where tapping the notification goes, e.g. /vendor?tab=community */
+    @Prop()
+    link?: string;
 }
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
+NotificationSchema.index({ userId: 1, isRead: 1 });
+NotificationSchema.index({ userId: 1, createdAt: -1 });

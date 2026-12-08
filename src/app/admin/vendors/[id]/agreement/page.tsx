@@ -12,6 +12,9 @@ type LetterData = {
   vendor: any;
   generatedAt: string;
   platform: { name: string; legalName: string; website: string };
+  /** Wording comes from the backend so the preview always matches the PDF. */
+  commercialRows?: [string, string][];
+  keyTerms?: [string, string][];
 };
 
 export default function VendorAgreementPage() {
@@ -133,10 +136,8 @@ export default function VendorAgreementPage() {
 
   const v = data.vendor;
   const shop = v.shopName || v.name || 'Vendor';
-  const starts = v.subscriptionStartsAt ? new Date(v.subscriptionStartsAt).toLocaleDateString() : '—';
-  const ends = v.subscriptionEndsAt ? new Date(v.subscriptionEndsAt).toLocaleDateString() : '—';
-  const plan = v.subscriptionLabel || 'Lifetime Partner Plan';
-  const price = v.subscriptionPriceText || 'Free';
+  const commercialRows = data.commercialRows || [];
+  const keyTerms = data.keyTerms || [];
 
   return (
     <main className="min-h-screen bg-slate-100 print:bg-white">
@@ -241,30 +242,16 @@ export default function VendorAgreementPage() {
 
         <section className="mb-8">
           <h2 className="text-xs font-semibold uppercase tracking-widest mb-3 border-b border-slate-200 pb-2">
-            2. Subscription plan
+            2. Commercial terms
           </h2>
           <table className="w-full text-sm border border-slate-200 overflow-hidden">
             <tbody>
-              <tr className="border-b border-slate-100">
-                <td className="p-3 font-semibold bg-slate-50 w-1/3">Plan</td>
-                <td className="p-3">{plan}</td>
-              </tr>
-              <tr className="border-b border-slate-100">
-                <td className="p-3 font-semibold bg-slate-50">Type</td>
-                <td className="p-3 uppercase text-xs font-semibold tracking-widest">{v.subscriptionPlan || 'intro'}</td>
-              </tr>
-              <tr className="border-b border-slate-100">
-                <td className="p-3 font-semibold bg-slate-50">Commercial terms</td>
-                <td className="p-3">{price}</td>
-              </tr>
-              <tr className="border-b border-slate-100">
-                <td className="p-3 font-semibold bg-slate-50">Start date</td>
-                <td className="p-3">{starts}</td>
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold bg-slate-50">End / renewal</td>
-                <td className="p-3">{ends}</td>
-              </tr>
+              {commercialRows.map(([label, value], i) => (
+                <tr key={label} className={i < commercialRows.length - 1 ? 'border-b border-slate-100' : ''}>
+                  <td className="p-3 font-semibold bg-slate-50 w-1/3 align-top">{label}</td>
+                  <td className="p-3">{value}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </section>
@@ -273,21 +260,11 @@ export default function VendorAgreementPage() {
           <h2 className="text-xs font-semibold uppercase tracking-widest mb-3 border-b border-slate-200 pb-2 text-slate-900">
             3. Key terms
           </h2>
-          <p>
-            <strong className="text-slate-900">Marketplace & storefront.</strong> Vendor may sell through the FLA marketplace and a dedicated storefront URL once identity documents are approved by FLA. Sales access is free of charge.
-          </p>
-          <p>
-            <strong className="text-slate-900">Onboarding & KYC.</strong> Vendor must upload valid identification and supporting business documents after first login. Product listing unlocks free of charge immediately upon FLA admin approval, valid for as long as the account remains active.
-          </p>
-          <p>
-            <strong className="text-slate-900">Payments.</strong> Customer payments are processed via FLA&apos;s payment provider with an agreed platform split; Vendor payouts settle to the registered MoMo/bank account on file.
-          </p>
-          <p>
-            <strong className="text-slate-900">Conduct.</strong> Vendor agrees to fulfil orders accurately, honour stated lead times, and comply with FLA policies, including dispute resolution.
-          </p>
-          <p>
-            <strong className="text-slate-900">Credentials.</strong> Vendor will change the temporary password provided at onboarding and keep account access secure.
-          </p>
+          {keyTerms.map(([title, body]) => (
+            <p key={title}>
+              <strong className="text-slate-900">{title}</strong> {body}
+            </p>
+          ))}
         </section>
 
         <section className="mt-16 grid md:grid-cols-2 gap-10">

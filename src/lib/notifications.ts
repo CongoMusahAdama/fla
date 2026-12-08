@@ -1,0 +1,114 @@
+// Notifications: the bell list, the unread count, the number on the app icon,
+// and turning on phone notifications.
+
+export type AppNotification = {
+  _id: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  type?: string;
+  link?: string;
+  createdAt: string;
+};
+
+const api = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+const auth = (token: string): HeadersInit => ({ Authorization: `Bearer ${token}` });
+
+export async function fetchUnreadCount(token: string): Promise<number> {
+  const res = await fetch(`${api()}/notifications/unread-count`, { headers: auth(token), cache: 'no-store' });
+  if (!res.ok) return 0;
+  const data = await res.json().catch(() => ({}));
+  return Number(data?.unread || 0);
+}
+
+export async function fetchNotifications(token: string): Promise<AppNotification[]> {
+  const res = await fetch(`${api()}/notifications/my-notifications`, { headers: auth(token), cache: 'no-store' });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => []);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function markNotificationRead(id: string, token: string) {
+  await fetch(`${api()}/notifications/${id}/read`, { method: 'PATCH', headers: auth(token) }).catch(() => {});
+}
+
+export async function markAllNotificationsRead(token: string) {
+  await fetch(`${api()}/notifications/read-all`, { method: 'PATCH', headers: auth(token) }).catch(() => {});
+}
+
+/** The red number on the installed app's icon (Android and iPhone home-screen apps). */
+export function setAppIconBadge(count: number) {
+  try {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (n?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (count > 0) nav.setAppBadge?.(count)?.catch(() => {});
+    else nav.clearAppBadge?.()?.catch(() => {});
+  } catch {}
+}
+
+export function isStandaloneApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    document.referrer.startsWith('android-app://')
+  );
+}
+
+export function pushSupported(): boolean {
+  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function urlBase64ToUint8Array(base64: string) {
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+export type PushResult = 'on' | 'denied' | 'unsupported' | 'unavailable' | 'needs-install';
+
+/** Ask permission (must be called from a tap) and register this phone for notifications. */
+export async function enablePushNotifications(token: string): Promise<PushResult> {
+  if (!pushSupported()) return isIOS() && !isStandaloneApp() ? 'needs-install' : 'unsupported';
+  const keyRes = await fetch(`${api()}/notifications/push/public-key`).catch(() => null);
+  const key = keyRes?.ok ? String((await keyRes.json().catch(() => ({})))?.key || '') : '';
+  if (!key) return 'unavailable';
+
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return 'denied';
+
+  const reg = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+  }
+  const res = await fetch(`${api()}/notifications/push/subscribe`, {
+    method: 'POST',
+    headers: { ...auth(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub.toJSON()),
+  });
+  return res.ok ? 'on' : 'unavailable';
+}
+
+export function pushPermission(): NotificationPermission | 'unsupported' {
+  if (!pushSupported()) return 'unsupported';
+  return Notification.permission;
+}
+
+export function notificationTimeAgo(iso: string): string {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}

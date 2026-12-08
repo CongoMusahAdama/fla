@@ -1,7 +1,8 @@
 
 "use client";
 import React from 'react';
-import { Search, Bell, Menu, HelpCircle, User } from 'lucide-react';
+import { NotificationBell } from '@/components/NotificationBell';
+import { Search, Menu, HelpCircle, User } from 'lucide-react';
 import Image from 'next/image';
 import { getImageUrl } from '@/lib/utils';
 
@@ -47,10 +48,7 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({
           <Search className="w-4 h-4 text-slate-300 absolute left-5 top-1/2 -translate-y-1/2 transition-colors group-focus-within:text-slate-900" />
         </div>
 
-        <button className="relative p-4 bg-slate-50 rounded-2xl text-slate-400 hover:text-slate-900 transition-all hover:bg-brand-lemon hover:shadow-xl hover:shadow-brand-lemon/20 group">
-          <Bell className="w-5 h-5 group-hover:scale-110 transition-transform" />
-          <span className="absolute top-3.5 right-3.5 w-2 h-2 bg-slate-900 rounded-full border-2 border-white" />
-        </button>
+        <NotificationBell className="p-2 bg-slate-50 rounded-2xl" />
 
         <div className="flex items-center gap-4 pl-4 border-l border-slate-100">
           <div className="text-right">
@@ -95,10 +93,13 @@ export const VendorMobileHeader: React.FC<VendorMobileHeaderProps> = ({
         </button>
         <h2 className="text-sm font-black text-slate-900 uppercase tracking-tighter">Studio HQ</h2>
       </div>
+      <div className="flex items-center gap-2">
+      <NotificationBell />
       <div className="w-10 h-10 rounded-xl bg-brand-lemon flex items-center justify-center text-slate-900 font-black text-xs border border-white shadow-lg">
         {activeSection === 'dashboard' ? <LayoutDashboard className="w-5 h-5" /> : 
          activeSection === 'products' ? <ShoppingBag className="w-5 h-5" /> :
          <User className="w-5 h-5" />}
+      </div>
       </div>
     </div>
   );

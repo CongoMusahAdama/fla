@@ -19,8 +19,6 @@ import Image from 'next/image';
 import Swal from 'sweetalert2';
 import { RegisterForm } from '@/app/auth/page';
 import AdminOnboardVendorForm from '@/components/admin/AdminOnboardVendorForm';
-import { RevenueChart } from '@/components/admin/RevenueChart';
-import { RecentTransactionsTable } from '@/components/admin/RecentTransactionsTable';
 import { AdminDisputeCaseCard } from '@/components/admin/AdminDisputeCaseCard';
 import { DEFAULT_PRODUCT_CATEGORY_LABELS, normalizeCategoryList } from '@/lib/product-categories';
 import AdminBillboards from '@/components/admin/AdminBillboards';
@@ -183,7 +181,6 @@ export default function AdminDashboard() {
     const [customersPage, setCustomersPage] = useState(1);
     const [ordersPage, setOrdersPage] = useState(1);
     const [productsPage, setProductsPage] = useState(1);
-    const [dashboardTab, setDashboardTab] = useState<'graph' | 'transactions' | 'activity'>('graph');
     const itemsPerPage = 8;
 
     const disputeByOrderId = useMemo(() => {
@@ -904,53 +901,6 @@ export default function AdminDashboard() {
                             <p className="text-[11px] text-slate-400 mt-3">Each person counts once a day. Coming back the same day does not add another.</p>
                         </div>
 
-                        {/* Tab Switcher */}
-                        <div className="flex border-b border-slate-100 gap-8">
-                            <button 
-                                onClick={() => setDashboardTab('graph')}
-                                className={`pb-4 text-sm font-semibold tracking-tight transition-all relative ${dashboardTab === 'graph' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}
-                            >
-                                Revenue Analytics
-                                {dashboardTab === 'graph' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-900 animate-in fade-in slide-in-from-bottom-1" />}
-                            </button>
-                            <button 
-                                onClick={() => setDashboardTab('transactions')}
-                                className={`pb-4 text-sm font-semibold tracking-tight transition-all relative ${dashboardTab === 'transactions' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}
-                            >
-                                Recent Transactions
-                                {dashboardTab === 'transactions' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-900 animate-in fade-in slide-in-from-bottom-1" />}
-                            </button>
-                            <button 
-                                onClick={() => setDashboardTab('activity')}
-                                className={`pb-4 text-sm font-semibold tracking-tight transition-all relative ${dashboardTab === 'activity' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}
-                            >
-                                Platform Activity
-                                {dashboardTab === 'activity' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-900 animate-in fade-in slide-in-from-bottom-1" />}
-                            </button>
-                        </div>
-
-                        {/* Tab Content */}
-                        <div className="animate-in fade-in duration-500">
-                            {dashboardTab === 'graph' && <RevenueChart initialData={adminData?.chartData || []} />}
-                            
-                            {dashboardTab === 'transactions' && (
-                                <RecentTransactionsTable orders={allOrders} />
-                            )}
-
-                            {dashboardTab === 'activity' && (
-                                <div className="bg-white border border-slate-200 rounded-none overflow-hidden flex flex-col min-h-[500px]">
-                                    <div className="p-8 border-b border-slate-200 flex justify-between items-center">
-                                        <h2 className="font-semibold text-slate-900 text-sm tracking-tight">System Audit Log</h2>
-                                        <BarChart3 className="w-4 h-4 text-slate-300" />
-                                    </div>
-                                    <div className="flex-1 p-12 text-center text-slate-300 flex flex-col items-center justify-center">
-                                        <Shield className="w-16 h-16 mb-4 opacity-10" />
-                                        <p className="text-xs font-black uppercase tracking-widest">Activity Audit Logs</p>
-                                        <p className="text-[10px] mt-1">Real-time system events will appear here.</p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
                     </div>
                 );
             case 'kyc': {

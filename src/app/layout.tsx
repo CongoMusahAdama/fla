@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { BackToTop } from "@/components/BackToTop";
 import { PwaRegister } from "@/components/PwaRegister";
+import { PullToRefresh } from "@/components/PullToRefresh";
+import { VendorWhatsNew } from "@/components/VendorWhatsNew";
 import ChatSupport from "@/components/ChatSupport";
 import Navbar from "@/components/Navbar";
 import { CookieNotice } from "@/components/CookieNotice";
@@ -55,6 +57,8 @@ export default function RootLayout({
             <ChatSupport />
             <BackToTop />
             <PwaRegister />
+            <PullToRefresh />
+            <VendorWhatsNew />
           </CartProvider>
         </AuthProvider>
       </body>

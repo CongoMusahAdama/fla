@@ -34,6 +34,7 @@ import { VARIANT_STOCK_SEP } from '@/lib/product-stock';
 import { mapApiProductToVendorProduct, parseProductsListResponse } from '@/lib/vendor-product-mapper';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
 import { CommunityFeed } from '@/components/community/CommunityFeed';
+import { InstallAppCard } from '@/components/InstallAppGuide';
 
 const VENDOR_PRODUCTS_PAGE_SIZE = 24;
 
@@ -1004,6 +1005,7 @@ function VendorDashboardInner() {
             case 'dashboard':
                 return (
                     <div className="space-y-8 animate-in fade-in duration-700">
+                        <InstallAppCard />
                         {/* Always-visible subscription status — Pay button lives here */}
                         {(paymentRequired || subscriptionExpired || subscriptionExpiringSoon || !canSell) && (
                             <div

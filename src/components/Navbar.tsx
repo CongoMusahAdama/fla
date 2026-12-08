@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, type ComponentType } from 'react';
 import Link from 'next/link';
+import { NotificationBell } from '@/components/NotificationBell';
 import {
   Search,
   Menu,
@@ -386,13 +387,13 @@ export default function Navbar() {
               <div
                 ref={mobileSearchWrapRef}
                 className={`md:hidden relative transition-all duration-300 ${
-                  mobileSearchOpen ? 'w-[7.5rem] shrink-0' : 'w-7 shrink-0'
+                  mobileSearchOpen ? 'flex-1 min-w-0 mx-1' : 'w-9 shrink-0'
                 }`}
               >
-                <div className="flex items-center h-7 rounded-full bg-slate-100 overflow-hidden">
+                <div className={`flex items-center h-9 rounded-full overflow-hidden transition-colors ${mobileSearchOpen ? 'bg-white border-2 border-brand-lemon' : 'bg-slate-100'}`}>
                 {mobileSearchOpen ? (
                   <>
-                    <Search className="w-3.5 h-3.5 ml-2 shrink-0 text-slate-500" />
+                    <Search className="w-4 h-4 ml-3 shrink-0 text-slate-500" />
                     <input
                       ref={mobileSearchRef}
                       type="text"
@@ -400,12 +401,13 @@ export default function Navbar() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && runSearch()}
-                      className="flex-1 min-w-0 w-0 bg-transparent px-1.5 text-[12px] text-slate-800 placeholder:text-slate-400 outline-none"
+                      enterKeyHint="search"
+                      className="flex-1 min-w-0 w-0 bg-transparent px-2 text-base text-slate-800 placeholder:text-slate-400 outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setMobileSearchOpen(false)}
-                      className="pr-2 shrink-0 text-slate-400"
+                      className="pr-3 shrink-0 text-slate-400"
                       aria-label="Close search"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -419,7 +421,7 @@ export default function Navbar() {
                     aria-label="Search"
                     aria-expanded={false}
                   >
-                    <Search className="w-3.5 h-3.5" />
+                    <Search className="w-4 h-4" />
                   </button>
                 )}
                 </div>
@@ -547,6 +549,8 @@ export default function Navbar() {
                 <span className="text-sm font-bold text-slate-900 truncate w-full">{supportEmail}</span>
                 <span className="text-[10px] font-medium text-slate-400">Email support</span>
               </a>
+
+              <NotificationBell />
 
               <Link href={accountHref} className="p-2 text-slate-700 hover:text-brand-lemon transition-colors" aria-label="Account">
                 <User className="w-5 h-5" strokeWidth={1.75} />

@@ -1,8 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { normalizeWhatsAppPhone } from '../common/whatsapp.util';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CommunityComment,
   CommunityCommentDocument,
@@ -31,11 +32,14 @@ function actorKeyFor(actor: Actor, deviceId?: string): string | null {
 
 @Injectable()
 export class CommunityService {
+  private readonly logger = new Logger(CommunityService.name);
+
   constructor(
     @InjectModel(CommunityPost.name) private postModel: Model<CommunityPostDocument>,
     @InjectModel(CommunityComment.name) private commentModel: Model<CommunityCommentDocument>,
     @InjectModel(CommunityLike.name) private likeModel: Model<CommunityLikeDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /** Public feed, newest first, filtered by the vendor's region, city or area. */
@@ -208,6 +212,20 @@ export class CommunityService {
 
     const comment = await this.commentModel.create(data);
     await this.postModel.updateOne({ _id: post._id }, { $inc: { commentCount: 1 } }).exec();
+
+    // Tell the vendor someone commented on their post (not when they reply to themselves).
+    const ownerId = String(post.vendorId);
+    if (this.notifications && String(data.userId || '') !== ownerId) {
+      const preview = text.length > 80 ? `${text.slice(0, 80)}…` : text;
+      this.notifications
+        .create(ownerId, {
+          title: `${data.authorName} commented on your post`,
+          message: preview,
+          type: 'community',
+          link: '/vendor?tab=community',
+        })
+        .catch((err) => this.logger.warn(`Comment notification failed: ${err?.message || err}`));
+    }
     return this.shapeComment(comment.toObject());
   }
 
