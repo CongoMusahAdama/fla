@@ -4,7 +4,12 @@ import { Model, Types } from 'mongoose';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { normalizeWhatsAppPhone } from '../common/whatsapp.util';
 import { NotificationsService } from '../notifications/notifications.service';
+import { Recipient, isValidDeviceId } from '../notifications/recipient';
 import {
+  CommunityFollow,
+  CommunityFollowDocument,
+  CommunityReminder,
+  CommunityReminderDocument,
   CommunityComment,
   CommunityCommentDocument,
   CommunityLike,
@@ -30,6 +35,17 @@ function actorKeyFor(actor: Actor, deviceId?: string): string | null {
   return null;
 }
 
+/** "user:<id>" → account, "device:<id>" → guest phone. */
+function recipientFromKey(key: string): Recipient | null {
+  if (key.startsWith('user:')) return { userId: key.slice(5) };
+  if (key.startsWith('device:')) return { deviceId: key.slice(7) };
+  return null;
+}
+
+const postLink = (postId: unknown) => `/community/post/${String(postId)}`;
+const preview = (text: string, n = 80) => (text.length > n ? `${text.slice(0, n).trimEnd()}…` : text);
+const DAY = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class CommunityService {
   private readonly logger = new Logger(CommunityService.name);
@@ -40,7 +56,166 @@ export class CommunityService {
     @InjectModel(CommunityLike.name) private likeModel: Model<CommunityLikeDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @Optional() private readonly notifications?: NotificationsService,
+    @InjectModel(CommunityFollow.name) private followModel?: Model<CommunityFollowDocument>,
+    @InjectModel(CommunityReminder.name) private reminderModel?: Model<CommunityReminderDocument>,
   ) {}
+
+  /** Which of these vendors the viewer follows. */
+  private async followedVendorIds(key: string | null, vendorIds: string[]): Promise<Set<string>> {
+    if (!key || !vendorIds.length || !this.followModel) return new Set();
+    const rows = await this.followModel
+      .find({ actorKey: key, active: true, vendorId: { $in: vendorIds.map((id) => new Types.ObjectId(id)) } })
+      .select('vendorId')
+      .lean()
+      .exec();
+    return new Set(rows.map((r: any) => String(r.vendorId)));
+  }
+
+  /** One post with its "liked" and "following" state, for the post page a notification opens. */
+  async getPost(postId: string, actor: Actor, deviceId?: string) {
+    if (!Types.ObjectId.isValid(postId)) throw new NotFoundException('Post not found');
+    const post = await this.postModel.findById(postId).populate('vendorId', VENDOR_FIELDS).lean().exec();
+    if (!post || !(post as any).vendorId) throw new NotFoundException('This post was removed.');
+    const key = actorKeyFor(actor, deviceId);
+    const liked = key ? !!(await this.likeModel.exists({ postId: post._id, actorKey: key })) : false;
+    const vendorId = String((post as any).vendorId._id);
+    const following = await this.followedVendorIds(key, [vendorId]);
+    return this.shapePost(post, liked, following.has(vendorId));
+  }
+
+  /** Follow or unfollow a vendor. The vendor is told about a new follower once per person. */
+  async toggleFollow(vendorId: string, actor: Actor, deviceId?: string) {
+    if (!this.followModel) throw new BadRequestException('Following is not available.');
+    if (!Types.ObjectId.isValid(vendorId)) throw new NotFoundException('Vendor not found');
+    const vendor = await this.userModel.findById(vendorId).select('role shopName').lean().exec();
+    if (!vendor || (vendor as any).role !== 'vendor') throw new NotFoundException('Vendor not found');
+    const key = actorKeyFor(actor, deviceId);
+    if (!key) throw new BadRequestException('Could not identify this device.');
+    if (key === `user:${vendorId}`) throw new BadRequestException('You cannot follow your own shop.');
+
+    const vid = new Types.ObjectId(vendorId);
+    const existing = await this.followModel.findOne({ vendorId: vid, actorKey: key }).exec();
+    let following: boolean;
+    let isFirstFollow = false;
+    if (existing) {
+      existing.active = !existing.active;
+      await existing.save();
+      following = existing.active;
+    } else {
+      try {
+        await this.followModel.create({ vendorId: vid, actorKey: key, active: true });
+        isFirstFollow = true;
+      } catch (err: any) {
+        if (err?.code !== 11000) throw err; // a quick double tap
+      }
+      following = true;
+    }
+
+    if (isFirstFollow && this.notifications) {
+      let who = 'Someone';
+      if (actor?.userId) {
+        const u = await this.userModel.findById(actor.userId).select('name shopName role').lean().exec();
+        who = ((u as any)?.role === 'vendor' && (u as any)?.shopName) || (u as any)?.name || who;
+      }
+      await this.notifications
+        .notify({ userId: vendorId }, {
+          title: `${who} started following you`,
+          message: 'They will be told when you post in the Community.',
+          type: 'community',
+          link: '/vendor?tab=community',
+        })
+        .catch((err) => this.logger.warn(`Follow notification failed: ${err?.message || err}`));
+    }
+
+    const followerCount = await this.followModel.countDocuments({ vendorId: vid, active: true }).exec();
+    return { following, followerCount };
+  }
+
+  /** The vendor's own numbers for the dashboard. */
+  async myStats(actor: Actor) {
+    if (actor?.role !== 'vendor' || !actor.userId) throw new ForbiddenException('Vendors only.');
+    const vid = new Types.ObjectId(actor.userId);
+    const [followers, totals] = await Promise.all([
+      this.followModel ? this.followModel.countDocuments({ vendorId: vid, active: true }).exec() : 0,
+      this.postModel
+        .aggregate([
+          { $match: { vendorId: vid } },
+          { $group: { _id: null, posts: { $sum: 1 }, likes: { $sum: '$likeCount' }, comments: { $sum: '$commentCount' } } },
+        ])
+        .exec(),
+    ]);
+    const t = totals[0] || { posts: 0, likes: 0, comments: 0 };
+    return { followers, posts: t.posts, likes: t.likes, comments: t.comments };
+  }
+
+  /** Tell a vendor's followers about their new post. Products never trigger this, only community posts. */
+  private async notifyFollowers(vendorId: string, shopName: string, postId: unknown, text: string) {
+    if (!this.followModel || !this.notifications) return;
+    const rows = await this.followModel
+      .find({ vendorId: new Types.ObjectId(vendorId), active: true })
+      .select('actorKey')
+      .lean()
+      .exec();
+    const recipients = rows
+      .map((r: any) => recipientFromKey(r.actorKey))
+      .filter((r): r is Recipient => !!r && !('userId' in r && r.userId === vendorId));
+    if (!recipients.length) return;
+    await this.notifications.notifyMany(recipients, {
+      title: `${shopName} posted`,
+      message: preview(text),
+      type: 'community',
+      link: postLink(postId),
+    });
+  }
+
+  /**
+   * Run by the daily job: a gentle nudge to vendors who haven't posted for a
+   * week, at most once a week each. Skips vendors who joined in the last 3 days.
+   */
+  async sendPostReminders(limit = 200) {
+    if (!this.reminderModel || !this.notifications) return { reminded: 0 };
+    const now = Date.now();
+    const weekAgo = new Date(now - 7 * DAY);
+    const [recentPosters, recentlyReminded] = await Promise.all([
+      this.postModel.distinct('vendorId', { createdAt: { $gte: weekAgo } }).exec(),
+      this.reminderModel.distinct('vendorId', { lastSentAt: { $gte: weekAgo } }).exec(),
+    ]);
+    const skip = [...recentPosters, ...recentlyReminded];
+    const vendors = await this.userModel
+      .find({
+        role: 'vendor',
+        status: 'active',
+        createdAt: { $lte: new Date(now - 3 * DAY) },
+        _id: { $nin: skip },
+      })
+      .select('_id')
+      .limit(limit)
+      .lean()
+      .exec();
+
+    const remindOne = async (v: any) => {
+      const followers = this.followModel
+        ? await this.followModel.countDocuments({ vendorId: v._id, active: true }).exec()
+        : 0;
+      // Record first, so a slow phone push can never cause a second reminder tomorrow.
+      await this.reminderModel!
+        .updateOne({ vendorId: v._id }, { $set: { lastSentAt: new Date() } }, { upsert: true })
+        .exec();
+      await this.notifications!
+        .notify({ userId: String(v._id) }, {
+          title: followers > 0 ? `Your ${followers} follower${followers === 1 ? ' is' : 's are'} waiting` : 'Share something with buyers',
+          message: 'Post a tip, new stock or an idea in the Community. It brings buyers back to your shop.',
+          type: 'community',
+          link: '/vendor?tab=community',
+        })
+        .catch(() => undefined);
+    };
+    // Batches of 20 at once keep the daily job well inside its time limit.
+    for (let i = 0; i < vendors.length; i += 20) {
+      await Promise.all(vendors.slice(i, i + 20).map(remindOne));
+    }
+    return { reminded: vendors.length };
+  }
 
   /** Public feed, newest first, filtered by the vendor's region, city or area. */
   async listPosts(
@@ -82,11 +257,13 @@ export class CommunityService {
         .exec();
       liked = new Set(likes.map((l: any) => String(l.postId)));
     }
+    const vendorIds = [...new Set(posts.filter((p: any) => p.vendorId).map((p: any) => String(p.vendorId._id)))];
+    const following = await this.followedVendorIds(key, vendorIds);
 
     return {
       posts: posts
         .filter((p: any) => p.vendorId) // vendor account was removed
-        .map((p: any) => this.shapePost(p, liked.has(String(p._id)))),
+        .map((p: any) => this.shapePost(p, liked.has(String(p._id)), following.has(String(p.vendorId._id)))),
       total,
       page,
       totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -123,6 +300,10 @@ export class CommunityService {
       area: (vendor as any).area || '',
     });
     const full = await this.postModel.findById(post._id).populate('vendorId', VENDOR_FIELDS).lean().exec();
+    const shopName = (full as any)?.vendorId?.shopName || (full as any)?.vendorId?.name || 'A vendor';
+    await this.notifyFollowers(actor.userId, shopName, post._id, text).catch((err) =>
+      this.logger.warn(`Follower notifications failed: ${err?.message || err}`),
+    );
     return this.shapePost(full, false);
   }
 
@@ -221,29 +402,37 @@ export class CommunityService {
       if (!phone) throw new BadRequestException('Enter your WhatsApp number.');
       data.authorName = name;
       data.authorPhone = phone;
+      // Private: lets us tell this guest's phone when someone replies.
+      if (isValidDeviceId(dto.deviceId)) data.deviceId = dto.deviceId;
     }
 
     const comment = await this.commentModel.create(data);
     await this.postModel.updateOne({ _id: post._id }, { $inc: { commentCount: 1 } }).exec();
 
-    // Tell the vendor about a new comment, and the person replied to about a reply.
-    // Nobody is notified about their own words. Guests have no account, so they can't be notified.
+    // Tell the vendor about a new comment, and the person replied to (account or guest phone)
+    // about a reply. Every notification opens the post itself. Nobody hears about their own words.
     const ownerId = String(post.vendorId);
     const me = String(data.userId || '');
-    const preview = text.length > 80 ? `${text.slice(0, 80)}…` : text;
-    const notify = (userId: string, title: string, link: string) =>
+    const myDevice = String(data.deviceId || '');
+    const link = postLink(post._id);
+    const notify = (to: Recipient, title: string) =>
       this.notifications
-        ?.create(userId, { title, message: preview, type: 'community', link })
+        ?.notify(to, { title, message: preview(text), type: 'community', link })
         .catch((err) => this.logger.warn(`Comment notification failed: ${err?.message || err}`));
 
-    const repliedToId = parent?.userId ? String(parent.userId) : '';
-    if (repliedToId && repliedToId !== me) {
-      const isVendorTarget = repliedToId === ownerId || parent?.isVendor;
-      notify(repliedToId, `${data.authorName} replied to your comment`, isVendorTarget ? '/vendor?tab=community' : '/community');
+    const tasks: Promise<unknown>[] = [];
+    const repliedToUser = parent?.userId ? String(parent.userId) : '';
+    const repliedToDevice = !repliedToUser && parent?.deviceId ? String(parent.deviceId) : '';
+    if (repliedToUser && repliedToUser !== me) {
+      tasks.push(notify({ userId: repliedToUser }, `${data.authorName} replied to your comment`) as Promise<unknown>);
+    } else if (repliedToDevice && repliedToDevice !== myDevice) {
+      tasks.push(notify({ deviceId: repliedToDevice }, `${data.authorName} replied to your comment`) as Promise<unknown>);
     }
-    if (ownerId !== me && ownerId !== repliedToId) {
-      notify(ownerId, `${data.authorName} commented on your post`, '/vendor?tab=community');
+    if (ownerId !== me && ownerId !== repliedToUser) {
+      tasks.push(notify({ userId: ownerId }, `${data.authorName} commented on your post`) as Promise<unknown>);
     }
+    // Wait, so a serverless function doesn't stop before the notifications go out.
+    await Promise.all(tasks);
     return this.shapeComment(comment.toObject());
   }
 
@@ -324,7 +513,7 @@ export class CommunityService {
     return post;
   }
 
-  private shapePost(p: any, likedByMe: boolean) {
+  private shapePost(p: any, likedByMe: boolean, followingVendor = false) {
     const v = p?.vendorId || {};
     return {
       _id: String(p._id),
@@ -336,6 +525,7 @@ export class CommunityService {
       likeCount: p.likeCount || 0,
       commentCount: p.commentCount || 0,
       likedByMe,
+      followingVendor,
       createdAt: p.createdAt,
       vendor: {
         _id: String(v._id || ''),

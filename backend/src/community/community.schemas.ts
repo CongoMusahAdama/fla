@@ -32,6 +32,18 @@ export class CommunityPost {
   @Prop({ default: 0 })
   commentCount: number;
 }
+
+/** When a vendor was last nudged to post, so reminders stay rare. */
+@Schema({ timestamps: true })
+export class CommunityReminder {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, unique: true })
+  vendorId: Types.ObjectId;
+
+  @Prop({ required: true })
+  lastSentAt: Date;
+}
+export type CommunityReminderDocument = CommunityReminder & Document;
+export const CommunityReminderSchema = SchemaFactory.createForClass(CommunityReminder);
 export type CommunityPostDocument = CommunityPost & Document;
 export const CommunityPostSchema = SchemaFactory.createForClass(CommunityPost);
 CommunityPostSchema.index({ createdAt: -1 });
@@ -58,6 +70,10 @@ export class CommunityComment {
   @Prop()
   authorPhone?: string;
 
+  /** Guest browser id, used only to tell them about replies. Never returned. */
+  @Prop()
+  deviceId?: string;
+
   @Prop({ default: false })
   isVendor: boolean;
 
@@ -76,6 +92,27 @@ export class CommunityComment {
 export type CommunityCommentDocument = CommunityComment & Document;
 export const CommunityCommentSchema = SchemaFactory.createForClass(CommunityComment);
 CommunityCommentSchema.index({ postId: 1, createdAt: 1 });
+
+/**
+ * Someone following a vendor: an account ("user:<id>") or a guest phone ("device:<id>").
+ * Unfollowing keeps the row with active=false, so re-following never re-notifies the vendor.
+ */
+@Schema({ timestamps: true })
+export class CommunityFollow {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  vendorId: Types.ObjectId;
+
+  @Prop({ required: true })
+  actorKey: string;
+
+  @Prop({ default: true })
+  active: boolean;
+}
+export type CommunityFollowDocument = CommunityFollow & Document;
+export const CommunityFollowSchema = SchemaFactory.createForClass(CommunityFollow);
+CommunityFollowSchema.index({ vendorId: 1, actorKey: 1 }, { unique: true });
+CommunityFollowSchema.index({ vendorId: 1, active: 1 });
+CommunityFollowSchema.index({ actorKey: 1, active: 1 });
 
 /** One like per person per post. actorKey is "user:<id>" or "device:<id>". */
 @Schema({ timestamps: true })

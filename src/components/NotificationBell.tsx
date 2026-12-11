@@ -7,11 +7,12 @@ import { Bell, BellRing } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   AppNotification,
+  GUEST_BELL_EVENT,
   enablePushNotifications,
   fetchNotifications,
   fetchUnreadCount,
+  guestBellWanted,
   markAllNotificationsRead,
-  markNotificationRead,
   notificationTimeAgo,
   pushPermission,
   setAppIconBadge,
@@ -22,25 +23,41 @@ const POLL_MS = 60_000;
 /**
  * Bell with a red unread count. Also keeps the number on the installed app's
  * icon in sync, and offers to turn on phone notifications.
+ *
+ * Signed-in people always see it. Guests see it once they follow a vendor or
+ * comment, and are recognised by the id their browser keeps.
+ *
+ * Opening the list counts as seeing everything in it: the count clears at once,
+ * while the new items stay highlighted until the list is closed.
  */
 export function NotificationBell({ className = "", tone = "light" }: { className?: string; tone?: "light" | "dark" }) {
   const { token, isAuthenticated } = useAuth();
   const router = useRouter();
+  const who = isAuthenticated && token ? token : null;
+  const [guestOn, setGuestOn] = useState(false);
+  const active = !!who || guestOn;
+
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [permission, setPermission] = useState<string>("unsupported");
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    const check = () => setGuestOn(guestBellWanted());
+    check();
+    window.addEventListener(GUEST_BELL_EVENT, check);
+    return () => window.removeEventListener(GUEST_BELL_EVENT, check);
+  }, []);
+
   const refreshCount = useCallback(async () => {
-    if (!token) return;
-    const n = await fetchUnreadCount(token).catch(() => 0);
+    const n = await fetchUnreadCount(who).catch(() => 0);
     setUnread(n);
     setAppIconBadge(n);
-  }, [token]);
+  }, [who]);
 
   useEffect(() => {
-    if (!token) {
+    if (!active) {
       setAppIconBadge(0);
       return;
     }
@@ -53,7 +70,7 @@ export function NotificationBell({ className = "", tone = "light" }: { className
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [token, refreshCount]);
+  }, [active, refreshCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,38 +85,33 @@ export function NotificationBell({ className = "", tone = "light" }: { className
     };
   }, [open]);
 
-  if (!isAuthenticated || !token) return null;
+  if (!active) return null;
 
   const toggle = async () => {
     const next = !open;
     setOpen(next);
-    if (next) setItems(await fetchNotifications(token));
+    if (!next) return;
+    setItems(null);
+    const list = await fetchNotifications(who);
+    setItems(list);
+    // Seen: clear the count and the app-icon number without tapping each one.
+    if (unread > 0 || list.some((n) => !n.isRead)) {
+      setUnread(0);
+      setAppIconBadge(0);
+      markAllNotificationsRead(who);
+    }
   };
 
-  const openItem = async (n: AppNotification) => {
-    if (!n.isRead) {
-      markNotificationRead(n._id, token);
-      setItems((list) => (list || []).map((x) => (x._id === n._id ? { ...x, isRead: true } : x)));
-      const left = Math.max(0, unread - 1);
-      setUnread(left);
-      setAppIconBadge(left);
-    }
+  const openItem = (n: AppNotification) => {
     setOpen(false);
     if (n.link) router.push(n.link);
   };
 
-  const readAll = async () => {
-    await markAllNotificationsRead(token);
-    setItems((list) => (list || []).map((x) => ({ ...x, isRead: true })));
-    setUnread(0);
-    setAppIconBadge(0);
-  };
-
   const turnOnPush = async () => {
-    const result = await enablePushNotifications(token).catch(() => "unavailable" as const);
+    const result = await enablePushNotifications(who).catch(() => "unavailable" as const);
     setPermission(pushPermission());
     const messages: Record<string, [string, string]> = {
-      on: ["Notifications are on", "You'll get a message on this phone when someone comments on your post."],
+      on: ["Notifications are on", "You'll get a message on this phone for new posts, comments and replies."],
       denied: ["Notifications are blocked", "Allow notifications for this app in your phone settings, then try again."],
       "needs-install": ["Install the app first", "On iPhone, add Flamingo to your Home Screen and open it from there to turn on notifications."],
       unsupported: ["Not supported", "This browser can't show notifications. Try the installed Flamingo app."],
@@ -129,13 +141,8 @@ export function NotificationBell({ className = "", tone = "light" }: { className
 
       {open && (
         <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-96 max-h-[70vh] bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden z-[130] flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div className="px-5 py-4 border-b border-slate-100">
             <p className="font-bold text-slate-900">Notifications</p>
-            {unread > 0 && (
-              <button type="button" onClick={readAll} className="text-xs font-semibold text-slate-500 hover:text-slate-900">
-                Mark all read
-              </button>
-            )}
           </div>
 
           {permission === "default" && (
@@ -146,7 +153,7 @@ export function NotificationBell({ className = "", tone = "light" }: { className
             >
               <BellRing className="w-5 h-5 text-slate-900 shrink-0" />
               <span className="text-xs font-semibold text-slate-800">
-                Turn on phone notifications so you never miss a comment.
+                Turn on phone notifications so you never miss a post or reply.
               </span>
             </button>
           )}

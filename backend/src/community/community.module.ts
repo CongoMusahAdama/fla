@@ -6,6 +6,10 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { CommunityController } from './community.controller';
 import { CommunityService } from './community.service';
 import {
+  CommunityFollow,
+  CommunityFollowSchema,
+  CommunityReminder,
+  CommunityReminderSchema,
   CommunityComment,
   CommunityCommentSchema,
   CommunityLike,
@@ -22,10 +26,13 @@ import {
       { name: CommunityPost.name, schema: CommunityPostSchema },
       { name: CommunityComment.name, schema: CommunityCommentSchema },
       { name: CommunityLike.name, schema: CommunityLikeSchema },
+      { name: CommunityFollow.name, schema: CommunityFollowSchema },
+      { name: CommunityReminder.name, schema: CommunityReminderSchema },
       { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [CommunityController],
   providers: [CommunityService],
+  exports: [CommunityService],
 })
 export class CommunityModule {}

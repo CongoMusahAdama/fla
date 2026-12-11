@@ -78,11 +78,14 @@ self.addEventListener("notificationclick", (event) => {
   const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
-      for (const w of wins) {
-        if ("focus" in w) {
-          w.navigate(url).catch(() => {});
-          return w.focus();
-        }
+      // Reuse an open Flamingo window and take it straight to the post. If it
+      // can't be moved there, open the post in a new window instead.
+      const win = wins.find((w) => "focus" in w);
+      if (win) {
+        return win
+          .focus()
+          .then((w) => (w || win).navigate(url))
+          .catch(() => self.clients.openWindow(url));
       }
       return self.clients.openWindow(url);
     }),

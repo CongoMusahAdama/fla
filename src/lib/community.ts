@@ -12,6 +12,8 @@ export type CommunityPost = {
   likeCount: number;
   commentCount: number;
   likedByMe: boolean;
+  /** Whether this person (or guest phone) follows the vendor. */
+  followingVendor: boolean;
   createdAt: string;
   vendor: { _id: string; shopName: string; storeSlug: string; profileImage: string };
 };
@@ -138,6 +140,9 @@ export async function addCommunityComment(
   if (!token) {
     payload.name = body.name || '';
     payload.phone = body.phone || '';
+    // So the guest can be told when someone replies. Never shown publicly.
+    const device = getDeviceId();
+    if (device) payload.deviceId = device;
   }
   const res = await fetch(`${api()}/community/posts/${postId}/comments`, {
     method: 'POST',
@@ -145,6 +150,35 @@ export async function addCommunityComment(
     body: JSON.stringify(payload),
   });
   return read<CommunityComment>(res);
+}
+
+/** One post, for the page a notification opens. */
+export async function fetchCommunityPost(postId: string, token?: string | null) {
+  const device = getDeviceId();
+  const q = device ? `?deviceId=${encodeURIComponent(device)}` : '';
+  const res = await fetch(`${api()}/community/posts/${postId}${q}`, { headers: headers(token), cache: 'no-store' });
+  return read<CommunityPost>(res);
+}
+
+/** Follow or unfollow a vendor. Guests are remembered by this browser. */
+export async function toggleFollowVendor(vendorId: string, token?: string | null) {
+  const res = await fetch(`${api()}/community/vendors/${vendorId}/follow`, {
+    method: 'POST',
+    headers: headers(token, true),
+    body: JSON.stringify(token ? {} : { deviceId: getDeviceId() }),
+  });
+  return read<{ following: boolean; followerCount: number }>(res);
+}
+
+/** Every card for the same vendor shows the same Follow state. */
+export const FOLLOW_EVENT = 'fla-follow-changed';
+export type FollowChange = { vendorId: string; following: boolean };
+
+export type CommunityStats = { followers: number; posts: number; likes: number; comments: number };
+
+export async function fetchMyCommunityStats(token: string) {
+  const res = await fetch(`${api()}/community/me/stats`, { headers: headers(token), cache: 'no-store' });
+  return read<CommunityStats>(res);
 }
 
 /** Admin HQ: every post, searchable. */

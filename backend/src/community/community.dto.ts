@@ -39,6 +39,12 @@ export class CreateCommunityCommentDto {
   @IsString()
   @MaxLength(40)
   parentId?: string;
+
+  /** Guests only: the browser id, so the guest can be told about replies. Never shown. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  deviceId?: string;
 }
 
 export class LikeCommunityPostDto {

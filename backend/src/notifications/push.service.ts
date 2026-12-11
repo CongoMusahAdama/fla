@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import * as webpush from 'web-push';
 import { PushSubscription, PushSubscriptionDocument } from './schemas/push-subscription.schema';
+import { Recipient, recipientFilter } from './recipient';
 
 export type PushPayload = { title: string; body: string; url?: string; badge?: number };
+type SubKeys = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 /**
  * Sends phone notifications to the installed Flamingo app.
@@ -31,31 +33,39 @@ export class PushService {
     return this.enabled ? String(process.env.VAPID_PUBLIC_KEY) : '';
   }
 
-  async subscribe(userId: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }) {
+  /** Saves this phone for the recipient. A phone that signs in moves from its guest id to the account. */
+  async subscribe(r: Recipient, sub: SubKeys) {
+    const owner = recipientFilter(r);
     await this.subModel
       .updateOne(
         { endpoint: sub.endpoint },
-        { userId: new Types.ObjectId(userId), endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+        {
+          $set: { ...owner, endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+          $unset: 'userId' in r ? { deviceId: 1 } : { userId: 1 },
+        },
         { upsert: true },
       )
       .exec();
     return { subscribed: true };
   }
 
-  async unsubscribe(userId: string, endpoint: string) {
-    await this.subModel.deleteOne({ userId: new Types.ObjectId(userId), endpoint }).exec();
+  async unsubscribe(r: Recipient, endpoint: string) {
+    await this.subModel.deleteOne({ ...recipientFilter(r), endpoint }).exec();
     return { subscribed: false };
   }
 
-  async sendToUser(userId: string, payload: PushPayload) {
+  /** Waits for delivery so a serverless function does not stop before the push is sent. */
+  async sendTo(r: Recipient, payload: PushPayload) {
     if (!this.enabled) return;
-    const subs = await this.subModel.find({ userId: new Types.ObjectId(userId) }).lean().exec();
+    const subs = await this.subModel.find(recipientFilter(r)).lean().exec();
+    if (!subs.length) return;
     const body = JSON.stringify(payload);
     await Promise.all(
       subs.map(async (s: any) => {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
             TTL: 60 * 60 * 24,
+            timeout: 8000,
           });
         } catch (err: any) {
           // The phone uninstalled the app or turned notifications off.
@@ -67,5 +77,10 @@ export class PushService {
         }
       }),
     );
+  }
+
+  /** Kept for existing callers. */
+  sendToUser(userId: string, payload: PushPayload) {
+    return this.sendTo({ userId }, payload);
   }
 }

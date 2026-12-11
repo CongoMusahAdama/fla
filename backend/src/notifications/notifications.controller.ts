@@ -1,9 +1,10 @@
-import { Controller, Get, Patch, Post, Delete, Param, Body, UseGuards, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Delete, Param, Body, Query, UseGuards, Req, BadRequestException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { NotificationsService } from './notifications.service';
 import { PushService } from './push.service';
+import { isValidDeviceId } from './recipient';
 
 class PushSubscribeDto {
     @IsString()
@@ -16,6 +17,12 @@ class PushSubscribeDto {
 
     @IsObject()
     keys: { p256dh: string; auth: string };
+
+    /** Guests only. */
+    @IsOptional()
+    @IsString()
+    @MaxLength(80)
+    deviceId?: string;
 }
 
 class PushUnsubscribeDto {
@@ -23,6 +30,17 @@ class PushUnsubscribeDto {
     @IsNotEmpty()
     @MaxLength(1000)
     endpoint: string;
+}
+
+class GuestDeviceDto {
+    @IsString()
+    @MaxLength(80)
+    deviceId: string;
+}
+
+function guest(deviceId: unknown) {
+    if (!isValidDeviceId(deviceId)) throw new BadRequestException('Invalid device');
+    return { deviceId };
 }
 
 @Controller('notifications')
@@ -52,8 +70,27 @@ export class NotificationsController {
         return this.notificationsService.markAllRead(req.user.userId);
     }
 
-    @UseGuards(AuthGuard('jwt'))
+    // ---- Guests who follow vendors without an account: identified by their phone's id. ----
+
+    @SkipThrottle()
+    @Get('guest')
+    guestList(@Query('deviceId') deviceId: string) {
+        return this.notificationsService.listFor(guest(deviceId));
+    }
+
+    @SkipThrottle()
+    @Get('guest/unread-count')
+    async guestUnread(@Query('deviceId') deviceId: string) {
+        return { unread: await this.notificationsService.unreadCountFor(guest(deviceId)) };
+    }
+
+    @Patch('guest/read-all')
+    guestReadAll(@Body() dto: GuestDeviceDto) {
+        return this.notificationsService.markAllReadFor(guest(dto.deviceId));
+    }
+
     @Patch(':id/read')
+    @UseGuards(AuthGuard('jwt'))
     markAsRead(@Param('id') id: string, @Req() req) {
         return this.notificationsService.markAsRead(id, req.user.userId);
     }
@@ -68,12 +105,19 @@ export class NotificationsController {
     @Post('push/subscribe')
     subscribe(@Body() dto: PushSubscribeDto, @Req() req) {
         if (!dto.keys?.p256dh || !dto.keys?.auth) throw new BadRequestException('Invalid subscription');
-        return this.push.subscribe(req.user.userId, { endpoint: dto.endpoint, keys: dto.keys });
+        return this.push.subscribe({ userId: req.user.userId }, { endpoint: dto.endpoint, keys: dto.keys });
+    }
+
+    @Post('push/subscribe-guest')
+    @Throttle({ default: { limit: 20, ttl: 60000 } })
+    subscribeGuest(@Body() dto: PushSubscribeDto) {
+        if (!dto.keys?.p256dh || !dto.keys?.auth) throw new BadRequestException('Invalid subscription');
+        return this.push.subscribe(guest(dto.deviceId), { endpoint: dto.endpoint, keys: dto.keys });
     }
 
     @UseGuards(AuthGuard('jwt'))
     @Delete('push/subscribe')
     unsubscribe(@Body() dto: PushUnsubscribeDto, @Req() req) {
-        return this.push.unsubscribe(req.user.userId, dto.endpoint);
+        return this.push.unsubscribe({ userId: req.user.userId }, dto.endpoint);
     }
 }

@@ -34,6 +34,7 @@ import { VARIANT_STOCK_SEP } from '@/lib/product-stock';
 import { mapApiProductToVendorProduct, parseProductsListResponse } from '@/lib/vendor-product-mapper';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
 import { CommunityFeed } from '@/components/community/CommunityFeed';
+import { CommunityStatsCard } from '@/components/community/CommunityStatsCard';
 import { InstallAppCard } from '@/components/InstallAppGuide';
 
 const VENDOR_PRODUCTS_PAGE_SIZE = 24;
@@ -1202,6 +1203,7 @@ function VendorDashboardInner() {
                         </p>
                         <Link href="/community" className="inline-block mt-2 text-xs font-black uppercase tracking-widest text-slate-900 underline">See the full community</Link>
                     </div>
+                    <CommunityStatsCard token={token} />
                     <CommunityFeed vendorId={String(user?.id || user?._id || '')} showComposer emptyText="You haven't posted yet. Your posts will show here." />
                 </div>
             );

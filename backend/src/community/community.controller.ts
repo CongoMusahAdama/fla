@@ -58,6 +58,29 @@ export class CommunityController {
     return this.community.addComment(id, dto, req.user);
   }
 
+  /** One post, for the page a notification opens. */
+  @SkipThrottle()
+  @Get('posts/:id')
+  @UseGuards(OptionalJwtAuthGuard)
+  one(@Param('id') id: string, @Query('deviceId') deviceId: string, @Request() req: Req) {
+    return this.community.getPost(id, req.user, deviceId);
+  }
+
+  /** Follow or unfollow a vendor. Guests are remembered by their browser id. */
+  @Post('vendors/:vendorId/follow')
+  @UseGuards(OptionalJwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  follow(@Param('vendorId') vendorId: string, @Body() dto: LikeCommunityPostDto, @Request() req: Req) {
+    return this.community.toggleFollow(vendorId, req.user, dto.deviceId);
+  }
+
+  /** Vendor dashboard numbers: followers, posts, likes, comments. */
+  @Get('me/stats')
+  @UseGuards(AuthGuard('jwt'))
+  stats(@Request() req: Req) {
+    return this.community.myStats(req.user);
+  }
+
   @Delete('comments/:id')
   @UseGuards(AuthGuard('jwt'))
   removeComment(@Param('id') id: string, @Request() req: Req) {

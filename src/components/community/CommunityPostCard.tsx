@@ -2,9 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Swal from "sweetalert2";
-import { Heart, MapPin, MessageCircle, Store, Trash2, X } from "lucide-react";
+import { Check, Heart, MapPin, MessageCircle, Plus, Store, Trash2, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   addCommunityComment,
@@ -13,19 +13,25 @@ import {
   deleteCommunityComment,
   deleteCommunityPost,
   fetchCommunityComments,
+  FOLLOW_EVENT,
+  FollowChange,
   getSavedGuest,
   placeLine,
   saveGuest,
   timeAgo,
   toggleCommunityLike,
+  toggleFollowVendor,
 } from "@/lib/community";
+import { enableGuestBell, enablePushNotifications, pushPermission } from "@/lib/notifications";
 
 type Props = {
   post: CommunityPost;
   onDeleted?: (postId: string) => void;
+  /** Open the comments straight away (the page a notification opens). */
+  startWithComments?: boolean;
 };
 
-export function CommunityPostCard({ post, onDeleted }: Props) {
+export function CommunityPostCard({ post, onDeleted, startWithComments = false }: Props) {
   const { user, token } = useAuth();
   const myId = String(user?.id || user?._id || user?.userId || "");
   const isAdmin = user?.role === "admin";
@@ -46,6 +52,67 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
   const shopHref = post.vendor.storeSlug ? `/store/${post.vendor.storeSlug}` : "";
   const longText = post.text.length > 280;
 
+  const [following, setFollowing] = useState(post.followingVendor);
+  const [followBusy, setFollowBusy] = useState(false);
+  const canFollow = !isOwner;
+
+  // Every card from the same vendor shows the same Follow state.
+  useEffect(() => {
+    const sync = (e: Event) => {
+      const d = (e as CustomEvent<FollowChange>).detail;
+      if (d?.vendorId === post.vendor._id) setFollowing(d.following);
+    };
+    window.addEventListener(FOLLOW_EVENT, sync);
+    return () => window.removeEventListener(FOLLOW_EVENT, sync);
+  }, [post.vendor._id]);
+
+  /** After a follow or a guest comment, offer phone notifications once, if they're not decided yet. */
+  const offerPhoneNotifications = async (why: string) => {
+    if (pushPermission() !== "default") return;
+    const res = await Swal.fire({
+      title: "Get notified?",
+      text: why,
+      showCancelButton: true,
+      confirmButtonText: "Turn on",
+      cancelButtonText: "Not now",
+      confirmButtonColor: "#0f172a",
+      didOpen: (popup) => {
+        popup.style.borderRadius = "28px";
+      },
+    });
+    if (!res.isConfirmed) return;
+    const result = await enablePushNotifications(token || null).catch(() => "unavailable" as const);
+    if (result === "needs-install") {
+      Swal.fire({
+        icon: "info",
+        title: "Install the app first",
+        text: "On iPhone, add Flamingo to your Home Screen and open it from there. You'll still see updates under the bell.",
+        confirmButtonColor: "#0f172a",
+      });
+    }
+  };
+
+  const follow = async () => {
+    if (followBusy) return;
+    const next = !following;
+    setFollowBusy(true);
+    setFollowing(next);
+    try {
+      const res = await toggleFollowVendor(post.vendor._id, token);
+      setFollowing(res.following);
+      window.dispatchEvent(new CustomEvent<FollowChange>(FOLLOW_EVENT, { detail: { vendorId: post.vendor._id, following: res.following } }));
+      if (res.following) {
+        if (!token) enableGuestBell();
+        offerPhoneNotifications(`We'll let you know when ${post.vendor.shopName} posts something new.`);
+      }
+    } catch (err) {
+      setFollowing(!next);
+      Swal.fire({ icon: "error", title: "Could not follow", text: err instanceof Error ? err.message : undefined, confirmButtonColor: "#0f172a" });
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
   const like = async () => {
     // Update straight away, like Twitter, then confirm with the server.
     const next = !liked;
@@ -65,17 +132,25 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
     }
   };
 
+  const loadComments = useCallback(async () => {
+    try {
+      setComments(await fetchCommunityComments(post._id));
+    } catch {
+      setComments([]);
+    }
+  }, [post._id]);
+
   const openComments = async () => {
     const open = !showComments;
     setShowComments(open);
-    if (open && comments === null) {
-      try {
-        setComments(await fetchCommunityComments(post._id));
-      } catch {
-        setComments([]);
-      }
-    }
+    if (open && comments === null) await loadComments();
   };
+
+  useEffect(() => {
+    if (!startWithComments) return;
+    setShowComments(true);
+    loadComments();
+  }, [startWithComments, loadComments]);
 
   const askGuestDetails = async (): Promise<{ name: string; phone: string } | null> => {
     const saved = getSavedGuest();
@@ -122,6 +197,10 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
       setCommentCount((n) => n + 1);
       setDraft("");
       setReplyTo(null);
+      if (!token) {
+        enableGuestBell();
+        offerPhoneNotifications("We'll let you know when someone replies to you.");
+      }
     } catch (err: any) {
       Swal.fire({ icon: "error", title: "Comment not sent", text: err?.message, confirmButtonColor: "#0f172a" });
     } finally {
@@ -236,6 +315,22 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
               <span className="font-bold text-slate-900 truncate">{post.vendor.shopName}</span>
             )}
             <span className="text-xs text-slate-400 shrink-0">· {timeAgo(post.createdAt)}</span>
+            {canFollow && (
+              <button
+                type="button"
+                onClick={follow}
+                disabled={followBusy}
+                aria-pressed={following}
+                className={`ml-auto shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold transition-all active:scale-95 ${
+                  following
+                    ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    : "bg-slate-900 text-white hover:bg-slate-800"
+                }`}
+              >
+                {following ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                {following ? "Following" : "Follow"}
+              </button>
+            )}
           </div>
           {placeLine(post) && (
             <p className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wide truncate">
