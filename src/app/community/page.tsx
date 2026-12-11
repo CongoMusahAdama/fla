@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { AreaSuggest } from "@/components/AreaSuggest";
 import { GHANA_REGIONS } from "@/lib/ghana-regions";
 import { CommunityFeed } from "@/components/community/CommunityFeed";
+import { readCookie, writeOrClearCookie } from "@/lib/site-cookies";
+
+// The Community keeps its own place filter, separate from the marketplace.
+const COOKIE = { region: "fla_community_region", city: "fla_community_city", area: "fla_community_area" };
 
 const inputClass =
   "w-full h-11 px-4 bg-white border border-slate-200 rounded-2xl text-sm font-semibold outline-none focus:ring-2 focus:ring-brand-lemon/30";
@@ -16,6 +20,24 @@ export default function CommunityPage() {
   const [region, setRegion] = useState("");
   const [city, setCity] = useState("");
   const [area, setArea] = useState("");
+  const [restored, setRestored] = useState(false);
+
+  // Bring back the last city, area and region after a refresh.
+  useEffect(() => {
+    setRegion(readCookie(COOKIE.region));
+    setCity(readCookie(COOKIE.city));
+    setArea(readCookie(COOKIE.area));
+    setRestored(true);
+  }, []);
+
+  // Save them whenever they change, and forget them when cleared.
+  useEffect(() => {
+    if (!restored) return;
+    writeOrClearCookie(COOKIE.region, region);
+    writeOrClearCookie(COOKIE.city, city);
+    writeOrClearCookie(COOKIE.area, area);
+  }, [restored, region, city, area]);
+
   const isVendor = user?.role === "vendor";
   const filtered = !!(region || city || area);
 
@@ -69,7 +91,7 @@ export default function CommunityPage() {
         )}
 
         <div className="mt-4">
-          <CommunityFeed region={region} city={city} area={area} showComposer={isVendor && !filtered} />
+          {restored && <CommunityFeed region={region} city={city} area={area} showComposer={isVendor && !filtered} />}
         </div>
       </div>
     </main>
