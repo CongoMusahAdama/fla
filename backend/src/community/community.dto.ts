@@ -33,6 +33,12 @@ export class CreateCommunityCommentDto {
   @IsString()
   @MaxLength(20)
   phone?: string;
+
+  /** When replying: the comment being replied to. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  parentId?: string;
 }
 
 export class LikeCommunityPostDto {

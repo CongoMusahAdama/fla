@@ -23,6 +23,9 @@ export type CommunityComment = {
   isVendor: boolean;
   storeSlug: string;
   userId: string;
+  /** Set on a reply: the top-level comment it sits under. */
+  parentId: string;
+  replyToName: string;
   createdAt: string;
 };
 
@@ -127,15 +130,29 @@ export async function fetchCommunityComments(postId: string) {
 
 export async function addCommunityComment(
   postId: string,
-  body: { text: string; name?: string; phone?: string },
+  body: { text: string; name?: string; phone?: string; parentId?: string },
   token?: string | null,
 ) {
+  const payload: Record<string, string> = { text: body.text };
+  if (body.parentId) payload.parentId = body.parentId;
+  if (!token) {
+    payload.name = body.name || '';
+    payload.phone = body.phone || '';
+  }
   const res = await fetch(`${api()}/community/posts/${postId}/comments`, {
     method: 'POST',
     headers: headers(token, true),
-    body: JSON.stringify(token ? { text: body.text } : body),
+    body: JSON.stringify(payload),
   });
   return read<CommunityComment>(res);
+}
+
+/** Admin HQ: every post, searchable. */
+export async function fetchAdminCommunityPosts(token: string, search: string, page: number) {
+  const q = new URLSearchParams({ page: String(page) });
+  if (search.trim()) q.set('search', search.trim());
+  const res = await fetch(`${api()}/community/admin/posts?${q}`, { headers: headers(token), cache: 'no-store' });
+  return read<CommunityPage>(res);
 }
 
 export async function deleteCommunityComment(commentId: string, token: string) {

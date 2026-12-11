@@ -18,6 +18,13 @@ export class CommunityController {
     return this.community.listPosts(query, req.user);
   }
 
+  /** Admin HQ list of every post. */
+  @Get('admin/posts')
+  @UseGuards(AuthGuard('jwt'))
+  adminList(@Query() query: Record<string, string>, @Request() req: Req) {
+    return this.community.adminListPosts(query, req.user);
+  }
+
   @Post('posts')
   @UseGuards(AuthGuard('jwt'))
   @Throttle({ default: { limit: 10, ttl: 60000 } })

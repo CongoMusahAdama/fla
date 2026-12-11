@@ -2,9 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Swal from "sweetalert2";
-import { Heart, MapPin, MessageCircle, Store, Trash2 } from "lucide-react";
+import { Heart, MapPin, MessageCircle, Store, Trash2, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   addCommunityComment,
@@ -40,6 +40,8 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
+  const draftRef = useRef<HTMLTextAreaElement>(null);
 
   const shopHref = post.vendor.storeSlug ? `/store/${post.vendor.storeSlug}` : "";
   const longText = post.text.length > 280;
@@ -115,10 +117,11 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
     }
     setSending(true);
     try {
-      const c = await addCommunityComment(post._id, { text, ...(guest || {}) }, token);
+      const c = await addCommunityComment(post._id, { text, parentId: replyTo?.id, ...(guest || {}) }, token);
       setComments((list) => [...(list || []), c]);
       setCommentCount((n) => n + 1);
       setDraft("");
+      setReplyTo(null);
     } catch (err: any) {
       Swal.fire({ icon: "error", title: "Comment not sent", text: err?.message, confirmButtonColor: "#0f172a" });
     } finally {
@@ -128,12 +131,21 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
 
   const removeComment = async (id: string) => {
     if (!token) return;
-    const ok = await Swal.fire({ title: "Delete this comment?", showCancelButton: true, confirmButtonText: "Delete", confirmButtonColor: "#dc2626" });
+    const hasReplies = (comments || []).some((c) => c.parentId === id);
+    const ok = await Swal.fire({
+      title: "Delete this comment?",
+      text: hasReplies ? "The replies under it go too." : undefined,
+      showCancelButton: true,
+      confirmButtonText: "Delete",
+      confirmButtonColor: "#dc2626",
+    });
     if (!ok.isConfirmed) return;
     try {
-      await deleteCommunityComment(id, token);
-      setComments((list) => (list || []).filter((c) => c._id !== id));
-      setCommentCount((n) => Math.max(0, n - 1));
+      const res = await deleteCommunityComment(id, token);
+      const removed = (res as { removed?: number }).removed || 1;
+      setComments((list) => (list || []).filter((c) => c._id !== id && c.parentId !== id));
+      setCommentCount((n) => Math.max(0, n - removed));
+      if (replyTo?.id === id) setReplyTo(null);
     } catch (err: any) {
       Swal.fire({ icon: "error", title: "Could not delete", text: err?.message, confirmButtonColor: "#0f172a" });
     }
@@ -149,6 +161,53 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
     } catch (err: any) {
       Swal.fire({ icon: "error", title: "Could not delete", text: err?.message, confirmButtonColor: "#0f172a" });
     }
+  };
+
+  const startReply = (c: CommunityComment) => {
+    setReplyTo({ id: c._id, name: c.authorName });
+    setTimeout(() => draftRef.current?.focus(), 0);
+  };
+
+  const renderComment = (c: CommunityComment, isReply: boolean) => {
+    const canDelete = !!token && (isAdmin || isOwner || (!!myId && c.userId === myId));
+    return (
+      <div className="flex gap-2.5">
+        <div className={`${isReply ? "w-7 h-7 text-[10px]" : "w-8 h-8 text-xs"} rounded-full bg-slate-100 flex items-center justify-center font-black text-slate-500 shrink-0`}>
+          {c.authorName.charAt(0).toUpperCase()}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="bg-slate-50 rounded-2xl px-3 py-2">
+            <div className="flex items-center gap-1.5 text-xs">
+              {c.isVendor && c.storeSlug ? (
+                <Link href={`/store/${c.storeSlug}`} className="font-bold text-slate-900 hover:underline truncate">{c.authorName}</Link>
+              ) : (
+                <span className="font-bold text-slate-900 truncate">{c.authorName}</span>
+              )}
+              {c.isVendor && (
+                <span className="px-1.5 py-0.5 rounded bg-brand-lemon text-[9px] font-black uppercase text-slate-900">Vendor</span>
+              )}
+              <span className="text-slate-400 shrink-0">· {timeAgo(c.createdAt)}</span>
+              {canDelete && (
+                <button type="button" onClick={() => removeComment(c._id)} aria-label="Delete comment" className="ml-auto text-slate-300 hover:text-red-500">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">
+              {isReply && c.replyToName && <span className="font-semibold text-sky-700">@{c.replyToName} </span>}
+              {c.text}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => startReply(c)}
+            className="mt-0.5 ml-3 text-[11px] font-bold text-slate-500 hover:text-slate-900"
+          >
+            Reply
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const avatar = post.vendor.profileImage ? (
@@ -262,42 +321,39 @@ export function CommunityPostCard({ post, onDeleted }: Props) {
           ) : comments.length === 0 ? (
             <p className="text-sm text-slate-400">No comments yet. Be the first.</p>
           ) : (
-            comments.map((c) => {
-              const canDelete = !!token && (isAdmin || isOwner || (!!myId && c.userId === myId));
-              return (
-                <div key={c._id} className="flex gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-black text-slate-500 shrink-0">
-                    {c.authorName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0 bg-slate-50 rounded-2xl px-3 py-2">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      {c.isVendor && c.storeSlug ? (
-                        <Link href={`/store/${c.storeSlug}`} className="font-bold text-slate-900 hover:underline truncate">{c.authorName}</Link>
-                      ) : (
-                        <span className="font-bold text-slate-900 truncate">{c.authorName}</span>
-                      )}
-                      {c.isVendor && (
-                        <span className="px-1.5 py-0.5 rounded bg-brand-lemon text-[9px] font-black uppercase text-slate-900">Vendor</span>
-                      )}
-                      <span className="text-slate-400">· {timeAgo(c.createdAt)}</span>
-                      {canDelete && (
-                        <button type="button" onClick={() => removeComment(c._id)} aria-label="Delete comment" className="ml-auto text-slate-300 hover:text-red-500">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">{c.text}</p>
-                  </div>
+            comments
+              .filter((c) => !c.parentId)
+              .map((top) => (
+                <div key={top._id} className="space-y-2">
+                  {renderComment(top, false)}
+                  {comments
+                    .filter((r) => r.parentId === top._id)
+                    .map((r) => (
+                      <div key={r._id} className="pl-10">
+                        {renderComment(r, true)}
+                      </div>
+                    ))}
                 </div>
-              );
-            })
+              ))
+          )}
+
+          {replyTo && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-sky-50 text-xs text-sky-800">
+              <span className="truncate">
+                Replying to <strong>{replyTo.name}</strong>
+              </span>
+              <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="p-1 text-sky-700">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
 
           <div className="flex items-end gap-2">
             <textarea
+              ref={draftRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Write a comment…"
+              placeholder={replyTo ? `Reply to ${replyTo.name}…` : "Write a comment…"}
               rows={1}
               maxLength={1000}
               className="flex-1 resize-none px-4 py-2.5 bg-slate-50 border border-slate-100 rounded-2xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"

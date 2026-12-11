@@ -64,6 +64,14 @@ export class CommunityComment {
   /** Shop link when the commenter is a vendor. */
   @Prop()
   storeSlug?: string;
+
+  /** Set on a reply: the top-level comment it sits under. */
+  @Prop({ type: Types.ObjectId, ref: 'CommunityComment', index: true })
+  parentId?: Types.ObjectId;
+
+  /** Name of the person being replied to, shown as "@name". */
+  @Prop()
+  replyToName?: string;
 }
 export type CommunityCommentDocument = CommunityComment & Document;
 export const CommunityCommentSchema = SchemaFactory.createForClass(CommunityComment);

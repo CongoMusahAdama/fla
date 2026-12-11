@@ -13,7 +13,7 @@ import {
     Wallet, Package, Truck, MessageSquare, BarChart3, ShieldCheck, ShieldAlert,
     CheckCircle2, XCircle, Eye, EyeOff, Search,
     ArrowUpRight, Download, Menu, X, Trash2, Shield, Clock, TrendingUp, Phone, Plus, User, Store,
-    CreditCard, Camera, FileText, ExternalLink, Link2, Tag, Megaphone
+    CreditCard, Camera, FileText, ExternalLink, Link2, Tag, Megaphone, MessagesSquare
 } from 'lucide-react';
 import Image from 'next/image';
 import Swal from 'sweetalert2';
@@ -22,6 +22,7 @@ import AdminOnboardVendorForm from '@/components/admin/AdminOnboardVendorForm';
 import { AdminDisputeCaseCard } from '@/components/admin/AdminDisputeCaseCard';
 import { DEFAULT_PRODUCT_CATEGORY_LABELS, normalizeCategoryList } from '@/lib/product-categories';
 import AdminBillboards from '@/components/admin/AdminBillboards';
+import AdminCommunity from '@/components/admin/AdminCommunity';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
 
 function formatVisitDay(day: string): string {
@@ -49,7 +50,7 @@ function isProbablyImageUrl(url: string): boolean {
     return true;
 }
 
-type AdminSection = 'dashboard' | 'vendors' | 'customers' | 'orders' | 'products' | 'disputes' | 'delivery' | 'settings' | 'reports' | 'kyc' | 'referees' | 'billboards';
+type AdminSection = 'dashboard' | 'vendors' | 'customers' | 'orders' | 'products' | 'community' | 'disputes' | 'delivery' | 'settings' | 'reports' | 'kyc' | 'referees' | 'billboards';
 
 /** Products API may return vendorId as ObjectId string or populated user object. */
 function resolveProductVendorId(product: { vendorId?: string | { _id?: string } | null }): string {
@@ -854,6 +855,7 @@ export default function AdminDashboard() {
         { id: 'customers', label: 'Customers', icon: Users },
         { id: 'orders', label: 'Orders', icon: ShoppingBag },
         { id: 'products', label: 'Products', icon: Package },
+        { id: 'community', label: 'Community', icon: MessagesSquare },
         { id: 'billboards', label: 'Billboards', icon: Megaphone },
         { id: 'reports', label: 'Reports', icon: BarChart3 },
         { id: 'settings', label: 'Settings', icon: Settings },
@@ -2437,6 +2439,8 @@ export default function AdminDashboard() {
                         </div>
                     </div>
                 );
+            case 'community':
+                return <AdminCommunity token={token} />;
             case 'billboards': {
                 const vendors = (Array.isArray(allUsers) ? allUsers : []).filter(
                     (u: any) => u.role === 'vendor',
