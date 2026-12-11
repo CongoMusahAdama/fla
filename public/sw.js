@@ -1,7 +1,7 @@
 // Flamingo service worker: makes the app installable and keeps the shell
 // loading on a weak connection. Never caches API calls, so prices, stock and
 // WhatsApp clicks are always live.
-const CACHE = "flamingo-v2";
+const CACHE = "flamingo-v3";
 const OFFLINE_URL = "/";
 
 self.addEventListener("install", (event) => {
@@ -60,8 +60,14 @@ self.addEventListener("push", (event) => {
   const tasks = [
     self.registration.showNotification(title, {
       body: data.body || "",
-      icon: "/icons/icon-192.png",
+      // The vendor's photo when there is one, otherwise the Flamingo icon.
+      icon: data.icon || "/icons/icon-192.png",
+      // Small white flamingo shown in the Android status bar.
       badge: "/icons/badge-96.png",
+      // A post's photo, shown large on Android.
+      image: data.image || undefined,
+      vibrate: [120, 60, 120],
+      timestamp: Date.now(),
       data: { url: data.url || "/" },
       tag: data.tag || undefined,
     }),

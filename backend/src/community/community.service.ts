@@ -149,7 +149,13 @@ export class CommunityService {
   }
 
   /** Tell a vendor's followers about their new post. Products never trigger this, only community posts. */
-  private async notifyFollowers(vendorId: string, shopName: string, postId: unknown, text: string) {
+  private async notifyFollowers(
+    vendorId: string,
+    shopName: string,
+    postId: unknown,
+    text: string,
+    pics: { icon?: string; image?: string } = {},
+  ) {
     if (!this.followModel || !this.notifications) return;
     const rows = await this.followModel
       .find({ vendorId: new Types.ObjectId(vendorId), active: true })
@@ -165,6 +171,8 @@ export class CommunityService {
       message: preview(text),
       type: 'community',
       link: postLink(postId),
+      ...(pics.icon ? { icon: pics.icon } : {}),
+      ...(pics.image ? { image: pics.image } : {}),
     });
   }
 
@@ -301,7 +309,8 @@ export class CommunityService {
     });
     const full = await this.postModel.findById(post._id).populate('vendorId', VENDOR_FIELDS).lean().exec();
     const shopName = (full as any)?.vendorId?.shopName || (full as any)?.vendorId?.name || 'A vendor';
-    await this.notifyFollowers(actor.userId, shopName, post._id, text).catch((err) =>
+    const pics = { icon: (full as any)?.vendorId?.profileImage || '', image: (full as any)?.images?.[0] || '' };
+    await this.notifyFollowers(actor.userId!, shopName, post._id, text, pics).catch((err) =>
       this.logger.warn(`Follower notifications failed: ${err?.message || err}`),
     );
     return this.shapePost(full, false);

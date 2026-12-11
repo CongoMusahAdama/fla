@@ -5,7 +5,17 @@ import * as webpush from 'web-push';
 import { PushSubscription, PushSubscriptionDocument } from './schemas/push-subscription.schema';
 import { Recipient, recipientFilter } from './recipient';
 
-export type PushPayload = { title: string; body: string; url?: string; badge?: number };
+export type PushPayload = {
+  title: string;
+  body: string;
+  url?: string;
+  /** Unread count: the number on the app icon. */
+  badge?: number;
+  /** Big picture under the text (Android). */
+  image?: string;
+  /** Small round picture beside the text, e.g. the vendor's photo. */
+  icon?: string;
+};
 type SubKeys = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 /**
@@ -65,6 +75,8 @@ export class PushService {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
             TTL: 60 * 60 * 24,
+            // Deliver straight away, even when the phone is asleep (Android otherwise batches them).
+            urgency: 'high',
             timeout: 8000,
           });
         } catch (err: any) {

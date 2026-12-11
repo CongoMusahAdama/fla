@@ -5,7 +5,8 @@ import { Notification, NotificationDocument } from './schemas/notification.schem
 import { PushService } from './push.service';
 import { Recipient, recipientFilter } from './recipient';
 
-type NotificationData = { title: string; message: string; type?: string; link?: string };
+/** image/icon only go to the phone notification; they aren't stored. */
+type NotificationData = { title: string; message: string; type?: string; link?: string; image?: string; icon?: string };
 
 @Injectable()
 export class NotificationsService {
@@ -28,7 +29,8 @@ export class NotificationsService {
      * failure never breaks the action that caused it.
      */
     async notify(r: Recipient, data: NotificationData): Promise<Notification> {
-        const saved = await this.notificationModel.create({ ...recipientFilter(r), ...data });
+        const { image, icon, ...stored } = data;
+        const saved = await this.notificationModel.create({ ...recipientFilter(r), ...stored });
         try {
             const badge = await this.unreadCountFor(r);
             await this.push.sendTo(r, {
@@ -36,6 +38,8 @@ export class NotificationsService {
                 body: String(data?.message || ''),
                 url: data?.link || '/',
                 badge,
+                ...(image ? { image } : {}),
+                ...(icon ? { icon } : {}),
             });
         } catch (err: any) {
             this.logger.warn(`Push skipped: ${err?.message || err}`);

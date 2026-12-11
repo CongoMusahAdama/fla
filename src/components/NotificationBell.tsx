@@ -16,6 +16,7 @@ import {
   notificationTimeAgo,
   pushPermission,
   setAppIconBadge,
+  syncPushSubscription,
 } from "@/lib/notifications";
 
 const POLL_MS = 60_000;
@@ -62,6 +63,8 @@ export function NotificationBell({ className = "", tone = "light" }: { className
       return;
     }
     setPermission(pushPermission());
+    // Phones that already allowed notifications stay registered to the right person.
+    syncPushSubscription(who);
     refreshCount();
     const t = setInterval(refreshCount, POLL_MS);
     const onVisible = () => document.visibilityState === "visible" && refreshCount();
@@ -70,7 +73,7 @@ export function NotificationBell({ className = "", tone = "light" }: { className
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [active, refreshCount]);
+  }, [active, who, refreshCount]);
 
   useEffect(() => {
     if (!open) return;

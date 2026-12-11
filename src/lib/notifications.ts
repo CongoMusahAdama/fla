@@ -110,7 +110,11 @@ export async function enablePushNotifications(token: string | null): Promise<Pus
 
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'denied';
+  return (await registerThisPhone(token, key)) ? 'on' : 'unavailable';
+}
 
+/** Sends this phone's push address to FLA, for the account (token) or the guest. */
+async function registerThisPhone(token: string | null, key: string): Promise<boolean> {
   const reg = await navigator.serviceWorker.register('/sw.js');
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
@@ -128,7 +132,33 @@ export async function enablePushNotifications(token: string | null): Promise<Pus
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...sub.toJSON(), deviceId: getDeviceId() }),
       });
-  return res.ok ? 'on' : 'unavailable';
+  return res.ok;
+}
+
+const SYNC_KEY = 'fla-push-synced';
+
+/**
+ * Quietly keeps this phone registered when notifications are already allowed:
+ * after signing in or out, or when the phone renews its push address. Never asks.
+ * Runs at most once a day per account/guest, unless the push address changed.
+ */
+export async function syncPushSubscription(token: string | null) {
+  try {
+    if (!pushSupported() || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    const who = token ? `user:${token.slice(-16)}` : `device:${getDeviceId()}`;
+    const stamp = `${who}|${sub?.endpoint || 'none'}`;
+    const last = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
+    if (last.stamp === stamp && Date.now() - Number(last.at || 0) < 24 * 3600 * 1000) return;
+    const keyRes = await fetch(`${api()}/notifications/push/public-key`).catch(() => null);
+    const key = keyRes?.ok ? String((await keyRes.json().catch(() => ({})))?.key || '') : '';
+    if (!key) return;
+    if (await registerThisPhone(token, key)) {
+      const fresh = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      localStorage.setItem(SYNC_KEY, JSON.stringify({ stamp: `${who}|${fresh?.endpoint || 'none'}`, at: Date.now() }));
+    }
+  } catch {}
 }
 
 export function pushPermission(): NotificationPermission | 'unsupported' {
