@@ -3,11 +3,11 @@ import Image from 'next/image';
 
 export default function Footer() {
     return (
-        <footer className="bg-black text-white py-16 border-t border-white/10">
+        <footer className="bg-black text-white py-8 md:py-16 border-t border-white/10">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="grid md:grid-cols-4 gap-12 mb-12">
-                    <div className="col-span-1 md:col-span-1">
-                        <Link href="/" className="inline-block mb-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-6 md:gap-12 mb-6 md:mb-12">
+                    <div className="col-span-2 md:col-span-1">
+                        <Link href="/" className="inline-block mb-2 md:mb-4">
                             <Image 
                                 src="/logo.jpeg" 
                                 alt="FLA Logo" 
@@ -16,13 +16,13 @@ export default function Footer() {
                                 className="h-10 w-auto object-contain rounded-2xl shadow-xl shadow-white/5"
                             />
                         </Link>
-                        <p className="text-slate-400 text-sm leading-relaxed">
+                        <p className="text-slate-400 text-xs md:text-sm leading-relaxed">
                             Exclusive lifestyle designs for the modern era. We combine authentic craftsmanship with real-time delivery and marketplace technology.
                         </p>
                     </div>
                     <div>
-                        <h4 className="font-heading font-bold text-white mb-4 uppercase text-xs tracking-widest">Shop</h4>
-                        <ul className="space-y-2 text-sm text-slate-400">
+                        <h4 className="font-heading font-bold text-white mb-2 md:mb-4 uppercase text-xs tracking-widest">Shop</h4>
+                        <ul className="space-y-1.5 md:space-y-2 text-sm text-slate-400">
                             <li><Link href="/?#top-picks" className="hover:text-white transition-colors cursor-pointer">New Arrivals</Link></li>
                             <li><Link href="/shop" className="hover:text-white transition-colors cursor-pointer">Men</Link></li>
                             <li><Link href="/shop" className="hover:text-white transition-colors cursor-pointer">Women</Link></li>
@@ -30,8 +30,8 @@ export default function Footer() {
                         </ul>
                     </div>
                     <div>
-                        <h4 className="font-heading font-bold text-white mb-4 uppercase text-xs tracking-widest">Company</h4>
-                        <ul className="space-y-2 text-sm text-slate-400">
+                        <h4 className="font-heading font-bold text-white mb-2 md:mb-4 uppercase text-xs tracking-widest">Company</h4>
+                        <ul className="space-y-1.5 md:space-y-2 text-sm text-slate-400">
                             <li><Link href="/about" className="hover:text-white transition-colors cursor-pointer">Our Story</Link></li>
                             <li><Link href="/#process" className="hover:text-white transition-colors cursor-pointer">Sustainability</Link></li>
                             <li><Link href="/#process" className="hover:text-white transition-colors cursor-pointer">Careers</Link></li>
@@ -39,9 +39,9 @@ export default function Footer() {
                             <li><Link href="/#process" className="hover:text-white transition-colors cursor-pointer">Terms & Conditions</Link></li>
                         </ul>
                     </div>
-                    <div>
-                        <h4 className="font-heading font-bold text-white mb-4 uppercase text-xs tracking-widest">Newsletter</h4>
-                        <p className="text-slate-400 text-sm mb-4">Subscribe for early access to new collections.</p>
+                    <div className="col-span-2 md:col-span-1">
+                        <h4 className="font-heading font-bold text-white mb-2 md:mb-4 uppercase text-xs tracking-widest">Newsletter</h4>
+                        <p className="text-slate-400 text-xs md:text-sm mb-2 md:mb-4">Subscribe for early access to new collections.</p>
                         <div className="flex gap-2">
                             <input
                                 type="email"
@@ -54,7 +54,7 @@ export default function Footer() {
                         </div>
                     </div>
                 </div>
-                <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div className="border-t border-white/10 pt-4 md:pt-8 flex flex-col md:flex-row justify-between items-center gap-3 md:gap-4">
                     <div className="flex flex-col gap-1">
                         <p className="text-slate-500 text-[10px] uppercase tracking-widest font-bold">
                             &copy; {new Date().getFullYear()} FLA Purchase Marketplace. All rights reserved.
