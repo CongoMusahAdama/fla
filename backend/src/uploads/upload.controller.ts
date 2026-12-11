@@ -16,6 +16,8 @@ const AUTH_UPLOAD_MIMES = [
   'image/gif',
 ];
 
+// Signup only: logo + Ghana Card front/back. The Ghana Card picker on /auth accepts
+// "image/*,.pdf", so PDF stays allowed here; everything else is images.
 const PUBLIC_UPLOAD_MIMES = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp', 'application/pdf'];
 
 function uploadInterceptor(allowedMimes: string[]) {
@@ -26,7 +28,7 @@ function uploadInterceptor(allowedMimes: string[]) {
       if (allowedMimes.includes(file.mimetype)) {
         callback(null, true);
       } else {
-        callback(new Error('Invalid file type.'), false);
+        callback(new BadRequestException('Invalid file type.'), false);
       }
     },
   });
@@ -46,7 +48,7 @@ export class UploadController {
 
     /** Signup KYC/logo only — registration itself is Turnstile-gated; keep rate limits tight. */
     @Post('public')
-    @Throttle({ default: { limit: 12, ttl: 60000 } })
+    @Throttle({ default: { limit: 6, ttl: 60000 } })
     @UseInterceptors(uploadInterceptor(PUBLIC_UPLOAD_MIMES))
     async uploadPublicFile(@UploadedFile() file: Express.Multer.File) {
         return this.handleUpload(file);
@@ -65,10 +67,9 @@ export class UploadController {
             }
             return { url: result.secure_url };
         } catch (error: any) {
+            // Details stay in the server log; clients get a generic message.
             console.error('UPLOAD_FINAL_CRASH:', error);
-            throw new InternalServerErrorException(
-                `STORAGE_FAILURE: ${error.message || 'Unknown backend error during visual asset storage.'}`
-            );
+            throw new InternalServerErrorException('Upload failed. Please try again.');
         }
     }
 }

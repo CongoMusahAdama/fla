@@ -14,6 +14,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { getImageUrl } from '@/lib/utils';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { Suspense } from 'react';
 
 // Modular Components
@@ -414,7 +415,7 @@ function VendorDashboardInner() {
             setNewPassword('');
             setConfirmPassword('');
         } catch (err: any) {
-            Swal.fire('Failed', err.message || 'Could not update password', 'error');
+            Swal.fire('Failed', escapeHtml(err.message || 'Could not update password'), 'error');
         } finally {
             setChangingPassword(false);
         }
@@ -698,6 +699,15 @@ function VendorDashboardInner() {
     };
 
     const handleUpdateVendorProfile = async () => {
+        if (/[<>]/.test(shopName || '')) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Check your shop name',
+                text: "Names can't contain < or >",
+                confirmButtonColor: '#0f172a',
+            });
+            return;
+        }
         try {
             const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
             const res = await fetch(`${api}/auth/profile`, {
@@ -754,7 +764,7 @@ function VendorDashboardInner() {
                 customClass: { popup: 'rounded-[32px]' },
             });
         } catch (err: any) {
-            Swal.fire('Update Failed', err?.message || 'Internal synchronization error.', 'error');
+            Swal.fire('Update Failed', escapeHtml(err?.message || 'Internal synchronization error.'), 'error');
         }
     };
 
@@ -810,7 +820,7 @@ function VendorDashboardInner() {
             }
             throw new Error('No Paystack checkout URL returned');
         } catch (err: any) {
-            Swal.fire('Payment failed', err?.message || 'Could not open Paystack', 'error');
+            Swal.fire('Payment failed', escapeHtml(err?.message || 'Could not open Paystack'), 'error');
         } finally {
             setPayingSubscription(false);
         }
@@ -845,7 +855,7 @@ function VendorDashboardInner() {
             else if (type === 'ghanaBack') setGhanaCardBack(data.url);
             else if (type === 'selfie') setSelfie(data.url);
         } catch (err: any) {
-            Swal.fire('Upload Failed', err.message || 'Visual asset could not be stored.', 'error');
+            Swal.fire('Upload Failed', escapeHtml(err.message || 'Visual asset could not be stored.'), 'error');
         }
     };
 
@@ -881,7 +891,7 @@ function VendorDashboardInner() {
                 return newImages;
             });
         } catch (err: any) {
-            Swal.fire('Upload Failed', err.message || 'Product image could not be stored.', 'error');
+            Swal.fire('Upload Failed', escapeHtml(err.message || 'Product image could not be stored.'), 'error');
         }
     };
 
@@ -918,7 +928,7 @@ function VendorDashboardInner() {
                 customClass: { popup: 'rounded-[32px]' },
             });
         } catch (err: any) {
-            Swal.fire('Update Failed', err.message || 'Could not change product visibility.', 'error');
+            Swal.fire('Update Failed', escapeHtml(err.message || 'Could not change product visibility.'), 'error');
         }
     };
 

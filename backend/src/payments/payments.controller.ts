@@ -30,6 +30,42 @@ import { amountDueForRenewal } from '../users/vendor-subscription.util';
 import { clicksForAmount } from '../common/whatsapp-clicks.util';
 import { normalizeWhatsAppPhone } from '../common/whatsapp.util';
 import * as crypto from 'crypto';
+import { Throttle } from '@nestjs/throttler';
+import { Type } from 'class-transformer';
+import { IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, Matches, Max, MaxLength } from 'class-validator';
+
+/** Paystack references: letters, digits and - _ . = only. */
+const PAYSTACK_REFERENCE_PATTERN = /^[A-Za-z0-9_.=-]+$/;
+
+export class PaymentReferenceDto {
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(200)
+    @Matches(PAYSTACK_REFERENCE_PATTERN, { message: 'Invalid payment reference' })
+    reference: string;
+}
+
+export class VerifyOrderPaymentDto extends PaymentReferenceDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    orderId?: string;
+}
+
+export class WhatsappClicksInitDto {
+    @Type(() => Number)
+    @IsNumber({ allowNaN: false, allowInfinity: false })
+    @IsPositive()
+    @Max(100000)
+    amountGhs: number;
+}
+
+export class WithdrawalAdminNotesDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(500)
+    adminNotes?: string;
+}
 
 @Controller('payments')
 export class PaymentsController {
@@ -263,7 +299,7 @@ export class PaymentsController {
     @Post('order/verify')
     async verifyOrderPayment(
         @Request() req,
-        @Body() body: { reference?: string; orderId?: string },
+        @Body() body: VerifyOrderPaymentDto,
     ) {
         const reference = body?.reference?.trim();
         if (!reference) {
@@ -303,7 +339,7 @@ export class PaymentsController {
     /** Client-side verify after Paystack redirect (webhook may lag). */
     @UseGuards(AuthGuard('jwt'))
     @Post('subscription/verify')
-    async verifyVendorSubscription(@Request() req, @Body() body: { reference?: string }) {
+    async verifyVendorSubscription(@Request() req, @Body() body: PaymentReferenceDto) {
         if (req.user.role !== 'vendor') {
             throw new ForbiddenException('Only vendors can verify subscriptions');
         }
@@ -339,7 +375,7 @@ export class PaymentsController {
      */
     @UseGuards(AuthGuard('jwt'))
     @Post('whatsapp-clicks/initialize')
-    async initializeWhatsappClicks(@Request() req, @Body() body: { amountGhs?: number }) {
+    async initializeWhatsappClicks(@Request() req, @Body() body: WhatsappClicksInitDto) {
         if (req.user.role !== 'vendor') {
             throw new ForbiddenException('Only vendors can buy WhatsApp clicks');
         }
@@ -398,7 +434,7 @@ export class PaymentsController {
 
     @UseGuards(AuthGuard('jwt'))
     @Post('whatsapp-clicks/verify')
-    async verifyWhatsappClicks(@Request() req, @Body() body: { reference?: string }) {
+    async verifyWhatsappClicks(@Request() req, @Body() body: PaymentReferenceDto) {
         if (req.user.role !== 'vendor') {
             throw new ForbiddenException('Only vendors can verify WhatsApp click payments');
         }
@@ -434,12 +470,21 @@ export class PaymentsController {
         });
     }
 
+    /**
+     * Used during vendor/referee signup, before anyone is logged in, so it stays public.
+     * Resolving names behind MoMo/bank numbers is sensitive: a tight per-IP limit, enforced
+     * across all serverless instances by the shared Mongo throttler, stops bulk lookups.
+     */
+    @Throttle({ default: { limit: 10, ttl: 600000 } })
     @Get('lookup-name/:bankCode/:accountNumber')
     async lookupAccountName(@Param('bankCode') bankCode: string, @Param('accountNumber') accountNumber: string) {
+        if (!/^[A-Za-z0-9 _-]{1,40}$/.test(bankCode || '') || !/^\d{6,20}$/.test(accountNumber || '')) {
+            throw new BadRequestException('Invalid bank code or account number');
+        }
         // The form sends our network/bank short codes (e.g. "Vodafone", "GCB") — translate to
         // what Paystack's API actually expects (e.g. "VOD", "040100") before calling it.
         const paystackBankCode = PAYSTACK_BANK_CODE_MAP[bankCode] || bankCode;
-        this.logger.log(`Paystack: Resolving account name for ${accountNumber} at ${bankCode} (${paystackBankCode})`);
+        this.logger.log(`Paystack: Resolving account name for ***${accountNumber.slice(-4)} at ${bankCode} (${paystackBankCode})`);
 
         try {
             const result = await this.paystackService.resolveAccountNumber(accountNumber, paystackBankCode);
@@ -470,35 +515,35 @@ export class PaymentsController {
     @Post('withdrawals/request')
     async requestWithdrawal(@Request() req, @Body() body: RequestWithdrawalDto) {
         // Security: Authorization handled by Guard, logic by Service
-        if (req.user.role !== 'vendor' && req.user.role !== 'referee') throw new Error('Only vendors or referees can request withdrawals');
+        if (req.user.role !== 'vendor' && req.user.role !== 'referee') throw new ForbiddenException('Only vendors or referees can request withdrawals');
         return this.withdrawalService.requestWithdrawal(req.user.userId, body.amount, body);
     }
 
     @UseGuards(AuthGuard('jwt'))
     @Get('withdrawals/my-history')
     async getMyWithdrawals(@Request() req) {
-        if (req.user.role !== 'vendor' && req.user.role !== 'referee') throw new Error('Only vendors or referees can view withdrawal history');
+        if (req.user.role !== 'vendor' && req.user.role !== 'referee') throw new ForbiddenException('Only vendors or referees can view withdrawal history');
         return this.withdrawalService.getVendorWithdrawals(req.user.userId);
     }
 
     @UseGuards(AuthGuard('jwt'))
     @Get('withdrawals/admin/all')
     async getAllWithdrawals(@Request() req) {
-        if (req.user.role !== 'admin') throw new Error('Unauthorized - Admin only');
+        if (req.user.role !== 'admin') throw new ForbiddenException('Admin only');
         return this.withdrawalService.getAllWithdrawals();
     }
 
     @UseGuards(AuthGuard('jwt'))
     @Post('withdrawals/:id/approve')
-    async approveWithdrawal(@Param('id') id: string, @Request() req, @Body() body: { adminNotes?: string }) {
-        if (req.user.role !== 'admin') throw new Error('Unauthorized - Admin only');
+    async approveWithdrawal(@Param('id') id: string, @Request() req, @Body() body: WithdrawalAdminNotesDto) {
+        if (req.user.role !== 'admin') throw new ForbiddenException('Admin only');
         return this.withdrawalService.approveWithdrawal(id, body.adminNotes);
     }
 
     @UseGuards(AuthGuard('jwt'))
     @Post('withdrawals/:id/decline')
-    async declineWithdrawal(@Param('id') id: string, @Request() req, @Body() body: { adminNotes?: string }) {
-        if (req.user.role !== 'admin') throw new Error('Unauthorized - Admin only');
+    async declineWithdrawal(@Param('id') id: string, @Request() req, @Body() body: WithdrawalAdminNotesDto) {
+        if (req.user.role !== 'admin') throw new ForbiddenException('Admin only');
         return this.withdrawalService.declineWithdrawal(id, body.adminNotes);
     }
 }

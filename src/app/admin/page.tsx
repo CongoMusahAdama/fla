@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { RegisterForm } from '@/app/auth/page';
 import AdminOnboardVendorForm from '@/components/admin/AdminOnboardVendorForm';
 import { AdminDisputeCaseCard } from '@/components/admin/AdminDisputeCaseCard';
@@ -631,7 +632,7 @@ export default function AdminDashboard() {
                 await refreshData();
                 Swal.fire('Deleted!', 'User has been removed.', 'success');
             } catch (error: any) {
-                Swal.fire('Error', error.message, 'error');
+                Swal.fire('Error', escapeHtml(error.message), 'error');
             }
         }
     };
@@ -659,7 +660,7 @@ export default function AdminDashboard() {
                 prev && prev._id === productId ? { ...prev, isActive: !currentStatus } : prev,
             );
         } catch (error: any) {
-            Swal.fire('Error', error.message, 'error');
+            Swal.fire('Error', escapeHtml(error.message), 'error');
         }
     };
 
@@ -690,7 +691,7 @@ export default function AdminDashboard() {
                 setSelectedProduct(null);
                 Swal.fire('Purged!', 'Design removed from archives.', 'success');
             } catch (error: any) {
-                Swal.fire('Error', error.message, 'error');
+                Swal.fire('Error', escapeHtml(error.message), 'error');
             }
         }
     };
@@ -726,9 +727,9 @@ export default function AdminDashboard() {
                 if (!response.ok) throw new Error('Failed to resolve dispute');
 
                 await refreshData();
-                Swal.fire('Resolved!', `Dispute has been settled via ${resolution}.`, 'success');
+                Swal.fire('Resolved!', escapeHtml(`Dispute has been settled via ${resolution}.`), 'success');
             } catch (error: any) {
-                Swal.fire('Error', error.message, 'error');
+                Swal.fire('Error', escapeHtml(error.message), 'error');
             }
         }
     };

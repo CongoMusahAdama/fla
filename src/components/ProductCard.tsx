@@ -19,6 +19,7 @@ import {
 } from '@/lib/product-stock';
 
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { WhatsAppLeadButton } from '@/components/WhatsAppLeadButton';
 import { isVendorWhatsappPaused, notifyVendorWhatsappPaused, showsShopCheckout, showsWhatsappLead, subscribeVendorWhatsappPaused } from '@/lib/whatsapp-clicks';
 
@@ -619,7 +620,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                     icon: 'info',
                     html: `
                         <div class="text-left text-sm space-y-3">
-                            <p>This item requires <b class="text-slate-900 font-bold underline decoration-brand-lemon decoration-2">${duration}</b> to be tailored.</p>
+                            <p>This item requires <b class="text-slate-900 font-bold underline decoration-brand-lemon decoration-2">${escapeHtml(duration)}</b> to be tailored.</p>
                             <div class="bg-brand-lemon/10 p-3 rounded-lg border border-brand-lemon/20 text-slate-700">
                                  <p class="font-bold flex items-center gap-2"> Paystack Payment</p>
                                 <p class="text-xs mt-1">You pay via Paystack at checkout. Delivery fees are arranged directly with the vendor.</p>
@@ -652,19 +653,19 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                 <div class="text-left space-y-4 py-4">
                     <div class="space-y-2">
                         <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Delivery Address</label>
-                        <input id="quick-delivery-address" type="text" placeholder="e.g. 123 Main St, East Legon" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.address || ''}" />
+                        <input id="quick-delivery-address" type="text" placeholder="e.g. 123 Main St, East Legon" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.address || '')}" />
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="space-y-2 relative">
                             <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Search Location (Skynet)</label>
-                            <input id="quick-delivery-city" type="text" placeholder="Start typing your area..." class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.location || ''}" autocomplete="off" />
+                            <input id="quick-delivery-city" type="text" placeholder="Start typing your area..." class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.location || '')}" autocomplete="off" />
                             <div id="location-suggestions" class="absolute left-0 right-0 top-full mt-2 bg-white shadow-2xl rounded-2xl border border-slate-100 overflow-hidden z-[100] hidden">
                                 <!-- Suggestions will appear here -->
                             </div>
                         </div>
                         <div class="space-y-2">
                             <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Region</label>
-                            <input id="quick-delivery-region" type="text" placeholder="e.g. Greater Accra" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.region || ''}" />
+                            <input id="quick-delivery-region" type="text" placeholder="e.g. Greater Accra" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.region || '')}" />
                         </div>
                     </div>
                     
@@ -672,7 +673,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                     <div class="mt-6 p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
                         <div class="flex justify-between items-center text-xs font-bold text-slate-500 uppercase tracking-wider">
                             <span>Item Total (Pay Now)</span>
-                            <span>GH₵ ${currentPrice.toLocaleString()}</span>
+                            <span>GH₵ ${escapeHtml(currentPrice.toLocaleString())}</span>
                         </div>
                         <p class="text-[9px] text-slate-500 font-bold leading-relaxed pt-1 border-t border-slate-200">
                             Delivery is <span class="text-slate-900">not charged on FLA</span>. Pay delivery directly to the vendor or courier.
@@ -705,10 +706,10 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
 
                             if (locations.length > 0) {
                                 suggestionsBox.innerHTML = locations.map((loc: any) => `
-                                    <button class="w-full px-5 py-3 text-left hover:bg-slate-50 flex items-center justify-between border-b border-slate-50 last:border-0 transition-colors" data-name="${loc.name}" data-zone="${loc.zone}">
+                                    <button class="w-full px-5 py-3 text-left hover:bg-slate-50 flex items-center justify-between border-b border-slate-50 last:border-0 transition-colors" data-name="${escapeHtml(loc.name)}" data-zone="${escapeHtml(loc.zone)}">
                                         <div class="flex flex-col">
-                                            <span class="text-sm font-black text-slate-900">${loc.name}</span>
-                                            <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">${loc.zone} ${loc.cluster ? `(${loc.cluster})` : ''}</span>
+                                            <span class="text-sm font-black text-slate-900">${escapeHtml(loc.name)}</span>
+                                            <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">${escapeHtml(loc.zone)} ${loc.cluster ? `(${escapeHtml(loc.cluster)})` : ''}</span>
                                         </div>
                                     </button>
                                 `).join('');
@@ -845,7 +846,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
             window.location.href = paymentLink;
 
         } catch (error: any) {
-            Swal.fire('Payment Error', error.message, 'error');
+            Swal.fire('Payment Error', escapeHtml(error.message), 'error');
         }
     };
 

@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import ProductCard from '@/components/ProductCard';
 import { GHANA_REGIONS } from '@/lib/ghana-regions';
 import {
@@ -256,7 +257,7 @@ export default function CustomerDashboard() {
                 html: `
                     <p class="text-sm text-slate-600 mb-3">
                         ${paidSoFar > 0 ? 'Great — that payment went through.' : 'Your bag has multiple studios.'}
-                        Complete payment for <strong>${vendorLabel}</strong> (GH₵ ${Number(nextOrder.totalAmount || 0).toLocaleString()}).
+                        Complete payment for <strong>${escapeHtml(vendorLabel)}</strong> (GH₵ ${escapeHtml(Number(nextOrder.totalAmount || 0).toLocaleString())}).
                     </p>
                     <p class="text-xs text-slate-500">Each vendor receives their own order and SMS after you pay.</p>
                 `,
@@ -340,7 +341,7 @@ export default function CustomerDashboard() {
 
         const shopName = order.vendorName || 'your vendor';
         Swal.fire({
-            title: `Message ${shopName}?`,
+            title: `Message ${escapeHtml(shopName)}?`,
             text: 'Open WhatsApp to coordinate delivery and order details with your vendor.',
             icon: 'question',
             showCancelButton: true,
@@ -718,7 +719,7 @@ export default function CustomerDashboard() {
             // Redirect to Paystack
             window.location.href = paymentLink;
         } catch (error: any) {
-            Swal.fire('ERROR', error.message, 'error');
+            Swal.fire('ERROR', escapeHtml(error.message), 'error');
         }
     };
 
@@ -1045,7 +1046,7 @@ export default function CustomerDashboard() {
 
                                                                     Swal.fire('Updated!', 'Order marked as Delivered. Please let us know if you are satisfied with the items.', 'success');
                                                                 } catch (error: any) {
-                                                                    Swal.fire('Error', error.message, 'error');
+                                                                    Swal.fire('Error', escapeHtml(error.message), 'error');
                                                                 }
                                                             }
                                                         }}
@@ -1162,7 +1163,7 @@ export default function CustomerDashboard() {
 
                                                                         Swal.fire('Updated!', 'Order marked as Delivered. Please let us know if you are satisfied with the items.', 'success');
                                                                     } catch (error: any) {
-                                                                        Swal.fire('Error', error.message, 'error');
+                                                                        Swal.fire('Error', escapeHtml(error.message), 'error');
                                                                     }
                                                                 }
                                                             }}

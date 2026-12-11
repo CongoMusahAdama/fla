@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -150,7 +151,7 @@ export default function Navbar() {
           toast: true,
           position: 'top-end',
           icon: 'success',
-          title: `${item.name} added to wishlist`,
+          title: `${escapeHtml(item.name)} added to wishlist`,
           showConfirmButton: false,
           timer: 3000,
         });

@@ -1,17 +1,26 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as SibApiV3Sdk from '@sendinblue/client';
 import { getFrontendBaseUrl } from '../common/frontend-url.util';
 
 @Injectable()
 export class EmailService implements OnModuleInit {
     private readonly logger = new Logger(EmailService.name);
-    private apiInstance: SibApiV3Sdk.TransactionalEmailsApi;
+    constructor(private configService: ConfigService) {}
 
-    constructor(private configService: ConfigService) {
-        const apiKey = this.configService.get<string>('BREVO_API_KEY') || '';
-        this.apiInstance = new SibApiV3Sdk.TransactionalEmailsApi();
-        this.apiInstance.setApiKey(SibApiV3Sdk.TransactionalEmailsApiApiKeys.apiKey, apiKey);
+    /** Brevo's transactional email API, called directly (no SDK, so no outdated dependencies). */
+    private async sendTransacEmail(apiKey: string, body: Record<string, unknown>) {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) {
+            const text = await res.text().catch(() => '');
+            let parsed: unknown = text;
+            try { parsed = JSON.parse(text); } catch { /* keep text */ }
+            throw Object.assign(new Error(`Brevo HTTP ${res.status}`), { response: { body: parsed } });
+        }
     }
 
     onModuleInit() {
@@ -105,7 +114,7 @@ export class EmailService implements OnModuleInit {
         try {
             const recipients = Array.isArray(to) ? to.map(email => ({ email })) : [{ email: to }];
 
-            await this.apiInstance.sendTransacEmail({
+            await this.sendTransacEmail(apiKey, {
                 sender: this.sender,
                 to: recipients,
                 subject,

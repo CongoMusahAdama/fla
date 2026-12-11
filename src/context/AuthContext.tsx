@@ -352,13 +352,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!response.ok) {
             const err = await response.json().catch(() => ({}));
-            throw new Error(err.message || 'Could not change password');
+            const msg = Array.isArray(err.message) ? err.message[0] : err.message;
+            throw new Error(msg || 'Could not change password');
         }
 
         const data = await response.json();
-        const updatedUser = mapApiUser(data);
+        // Changing the password signs out every older session, so keep the fresh token.
+        const { access_token: freshToken, ...userData } = data || {};
+        const updatedUser = mapApiUser(userData);
+        const nextToken = typeof freshToken === 'string' && freshToken ? freshToken : authToken;
         setUser(updatedUser);
-        persistSession(updatedUser, authToken);
+        if (nextToken !== authToken) setToken(nextToken);
+        persistSession(updatedUser, nextToken);
         return updatedUser;
     }, [token]);
 

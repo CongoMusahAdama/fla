@@ -5,6 +5,17 @@ import { AuthService } from './auth.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { UpdateUserDto } from '../users/dto/update-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import {
+  AcceptTermsDto,
+  ChangePasswordDto,
+  SendOtpDto,
+  VerifyOtpDto,
+  ResendOtpDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  ForgotPasswordOtpDto,
+  ResetPasswordOtpDto,
+} from './dto/auth-bodies.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { UsersService } from '../users/users.service';
 import { TurnstileService } from '../common/turnstile.service';
@@ -67,7 +78,7 @@ export class AuthController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post('accept-terms')
-  async acceptTerms(@Request() req, @Body() body: { version?: string }) {
+  async acceptTerms(@Request() req, @Body() body: AcceptTermsDto) {
     const version = body?.version || FLA_TERMS_VERSION;
     const user = await this.authService.acceptTerms(req.user.userId, version);
     return { success: true, user };
@@ -76,12 +87,7 @@ export class AuthController {
   @UseGuards(AuthGuard('jwt'))
   @Get('me')
   async getMe(@Request() req, @Res({ passthrough: true }) res: Response) {
-    const user = await this.authService.getSessionForUser(req.user.userId);
-    const access_token = this.authService.issueAccessToken({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-    });
+    const { user, access_token } = await this.authService.getSessionWithToken(req.user.userId);
     setAuthCookie(res, access_token);
     return { user, access_token };
   }
@@ -95,7 +101,7 @@ export class AuthController {
   @UseGuards(AuthGuard('jwt'))
   @Patch('profile')
   async updateProfile(@Request() req, @Body() updateUserDto: UpdateProfileDto) {
-    const result = await this.usersService.update(req.user.userId, updateUserDto as UpdateUserDto);
+    const result = await this.usersService.update(req.user.userId, updateUserDto as UpdateUserDto, { isAdmin: false });
     if (!result) {
       throw new BadRequestException('Profile update failed');
     }
@@ -104,20 +110,25 @@ export class AuthController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post('change-password')
+  @Throttle({ default: { limit: 10, ttl: 600000 } })
   async changePassword(
     @Request() req,
-    @Body() body: { currentPassword?: string; newPassword: string },
+    @Body() body: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.changePassword(
+    const result = await this.authService.changePassword(
       req.user.userId,
       body.currentPassword || '',
       body.newPassword,
     );
+    // Changing the password revokes older session tokens; give this session a fresh one.
+    setAuthCookie(res, result.access_token);
+    return result;
   }
 
   @Post('send-otp')
-  @Throttle({ default: { limit: 6, ttl: 60000 } })
-  async sendOTP(@Body() body: { phone: string; name?: string }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async sendOTP(@Body() body: SendOtpDto) {
     try {
       await this.authService.sendVendorOTP(body.phone, body.name);
       return { message: 'Verification code sent via SMS', success: true };
@@ -131,10 +142,10 @@ export class AuthController {
   }
 
   @Post('verify-otp')
-  async verifyOTP(@Body() body: { phone: string; code: string | number }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async verifyOTP(@Body() body: VerifyOtpDto) {
     try {
-      const code = String(body?.code ?? '').trim();
-      const isValid = await this.authService.verifyVendorOTP(body.phone, code);
+      const isValid = await this.authService.verifyVendorOTP(body.phone, body.code);
       if (isValid) {
         return { message: 'OTP verified successfully', success: true };
       } else {
@@ -147,7 +158,8 @@ export class AuthController {
   }
 
   @Post('resend-otp')
-  async resendOTP(@Body() body: { phone: string }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async resendOTP(@Body() body: ResendOtpDto) {
     try {
       await this.authService.resendVendorOTP(body.phone);
       return { message: 'Verification code sent via SMS', success: true };
@@ -178,8 +190,8 @@ export class AuthController {
   }
 
   @Post('forgot-password')
-  @Throttle({ default: { limit: 8, ttl: 60000 } })
-  async forgotPassword(@Body() body: { email: string }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async forgotPassword(@Body() body: ForgotPasswordDto) {
     try {
       await this.authService.forgotPassword(body.email);
       return { message: 'If an account exists with that email, a reset link has been sent.', success: true };
@@ -190,7 +202,8 @@ export class AuthController {
   }
 
   @Post('reset-password')
-  async resetPassword(@Body() body: { token: string; password: string }) {
+  @Throttle({ default: { limit: 10, ttl: 600000 } })
+  async resetPassword(@Body() body: ResetPasswordDto) {
     try {
       await this.authService.resetPassword(body.token, body.password);
       return { message: 'Password has been reset successfully', success: true };
@@ -201,9 +214,10 @@ export class AuthController {
   }
 
   @Post('forgot-password-otp')
-  async forgotPasswordOTP(@Body() body: { email: string }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async forgotPasswordOTP(@Body() body: ForgotPasswordOtpDto) {
     try {
-      await this.authService.forgotPasswordOTP(String(body?.email || '').trim());
+      await this.authService.forgotPasswordOTP(body.email);
       return { message: 'If an account exists with that email, a reset code has been sent.', success: true };
     } catch (error) {
       console.error('Forgot password OTP error:', error);
@@ -212,13 +226,10 @@ export class AuthController {
   }
 
   @Post('reset-password-otp')
-  async resetPasswordWithOTP(@Body() body: { email: string; code: string | number; password: string }) {
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async resetPasswordWithOTP(@Body() body: ResetPasswordOtpDto) {
     try {
-      await this.authService.resetPasswordWithOTP(
-        String(body?.email || '').trim(),
-        String(body?.code ?? '').trim(),
-        body.password,
-      );
+      await this.authService.resetPasswordWithOTP(body.email, body.code, body.password);
       return { message: 'Password has been reset successfully', success: true };
     } catch (error) {
       return { message: error.message || 'Failed to reset password', success: false };

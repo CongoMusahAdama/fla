@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { X, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { useRouter } from 'next/navigation';
 import { getImageUrl } from '@/lib/utils';
 import { groupCartByVendor, setMultiCheckoutQueue } from '@/lib/cart-vendors';
@@ -205,19 +206,19 @@ export default function CartDrawer() {
                             ${vendorGroups.map(group => `
                                 <div class="bg-white p-3 rounded-xl border border-slate-100">
                                     <div class="flex justify-between items-center mb-2 pb-2 border-b border-slate-50">
-                                        <span class="text-[10px] font-black text-slate-900 uppercase tracking-widest">${group.vendorName}</span>
+                                        <span class="text-[10px] font-black text-slate-900 uppercase tracking-widest">${escapeHtml(group.vendorName)}</span>
                                         <span class="text-xs font-black text-slate-900">GH₵ ${group.subtotal.toLocaleString()}</span>
                                     </div>
                                     ${group.items.map(item => `
                                         <div class="flex justify-between items-center text-sm py-1">
                                             <div class="flex flex-col">
-                                                <span class="font-bold text-slate-800 text-xs">${item.name}</span>
+                                                <span class="font-bold text-slate-800 text-xs">${escapeHtml(item.name)}</span>
                                                 <span class="text-slate-400 text-[9px] uppercase font-bold">
-                                                    ${item.size !== 'N/A' ? `Size: ${item.size}` : ''}
-                                                    ${item.color !== 'N/A' ? ` | ${item.color}` : ''}
+                                                    ${item.size !== 'N/A' ? `Size: ${escapeHtml(item.size)}` : ''}
+                                                    ${item.color !== 'N/A' ? ` | ${escapeHtml(item.color)}` : ''}
                                                 </span>
                                             </div>
-                                            <span class="text-[10px] font-black text-slate-500">×${item.quantity}</span>
+                                            <span class="text-[10px] font-black text-slate-500">×${escapeHtml(item.quantity)}</span>
                                         </div>
                                     `).join('')}
                                 </div>
@@ -228,19 +229,19 @@ export default function CartDrawer() {
                     <div class="space-y-4">
                         <div class="space-y-2">
                             <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Delivery Address</label>
-                            <input id="delivery-address" type="text" placeholder="e.g. 123 Main St, East Legon" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.address || ''}" />
+                            <input id="delivery-address" type="text" placeholder="e.g. 123 Main St, East Legon" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.address || '')}" />
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="space-y-2 relative">
                                 <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Search Location (Skynet)</label>
-                                <input id="delivery-city" type="text" placeholder="Start typing your area..." class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.location || ''}" autocomplete="off" />
+                                <input id="delivery-city" type="text" placeholder="Start typing your area..." class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.location || '')}" autocomplete="off" />
                                 <div id="location-suggestions-cart" class="absolute left-0 right-0 top-full mt-2 bg-white shadow-2xl rounded-2xl border border-slate-100 overflow-hidden z-[100] hidden">
                                     <!-- Suggestions -->
                                 </div>
                             </div>
                             <div class="space-y-2">
                                 <label class="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Region</label>
-                                <input id="delivery-region" type="text" placeholder="e.g. Greater Accra" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${user?.region || ''}" />
+                                <input id="delivery-region" type="text" placeholder="e.g. Greater Accra" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20" value="${escapeHtml(user?.region || '')}" />
                             </div>
                         </div>
                     </div>
@@ -282,10 +283,10 @@ export default function CartDrawer() {
 
                             if (locations.length > 0) {
                                 suggestionsBox.innerHTML = locations.map((loc: any) => `
-                                    <button class="w-full px-5 py-3 text-left hover:bg-slate-50 flex items-center justify-between border-b border-slate-50 last:border-0 transition-colors" data-name="${loc.name}" data-zone="${loc.zone}">
+                                    <button class="w-full px-5 py-3 text-left hover:bg-slate-50 flex items-center justify-between border-b border-slate-50 last:border-0 transition-colors" data-name="${escapeHtml(loc.name)}" data-zone="${escapeHtml(loc.zone)}">
                                         <div class="flex flex-col">
-                                            <span class="text-sm font-black text-slate-900">${loc.name}</span>
-                                            <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">${loc.zone} ${loc.cluster ? `(${loc.cluster})` : ''}</span>
+                                            <span class="text-sm font-black text-slate-900">${escapeHtml(loc.name)}</span>
+                                            <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">${escapeHtml(loc.zone)} ${loc.cluster ? `(${escapeHtml(loc.cluster)})` : ''}</span>
                                         </div>
                                     </button>
                                 `).join('');

@@ -47,6 +47,39 @@ const BCRYPT_ROUNDS = 8;
 export class UsersService implements OnModuleInit {
   private readonly logger = new Logger(UsersService.name);
 
+  /** Fields an account owner may never set on themselves via PATCH /users/:id or /auth/profile. */
+  static readonly SELF_UPDATE_FORBIDDEN_FIELDS = [
+    'role',
+    'status',
+    'email',
+    'walletBalance',
+    'pendingBalance',
+    'refereeWalletBalance',
+    'refereeLifetimeEarnings',
+    'whatsappClickBalance',
+    'withdrawalHistory',
+    'isEmailVerified',
+    'isVerified',
+    'isIdentityVerified',
+    'verificationStatus',
+    'verificationDate',
+    'verificationDeclineReason',
+    'verificationBadges',
+    'vendorTier',
+    'uniqueVendorId',
+    'refereeCode',
+    'refereeStoreSlug',
+    'paystackSubaccountCode',
+    'paystackBankCode',
+    'rating',
+    'reviewCount',
+    'reputationScore',
+    'fulfillmentRate',
+    'averageTimeToShip',
+    'freeClickGrantAt',
+    'tokenVersion',
+  ] as const;
+
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(Area.name) private areaModel: Model<AreaDocument>,
@@ -447,12 +480,15 @@ export class UsersService implements OnModuleInit {
   }
 
   async findOne(email: string): Promise<UserDocument | null> {
+    // SECURITY: only plain strings may reach the Mongo filter (an object like {"$ne": null} would be an operator).
+    if (typeof email !== 'string' || !email.trim()) return null;
     // Fast exact-match index lookup (no regex = no collection scan)
     return this.userModel.findOne({ email: email.toLowerCase().trim() }).exec();
   }
 
   /** Match vendor/customer by Ghana phone (0XXXXXXXXX or 233XXXXXXXXX in DB) */
   async findByPhone(phone: string): Promise<UserDocument | null> {
+    if (typeof phone !== 'string') return null;
     let cleaned = (phone || '').replace(/\D/g, '');
     if (cleaned.startsWith('233') && cleaned.length >= 12) {
       cleaned = '0' + cleaned.slice(3);
@@ -505,9 +541,22 @@ export class UsersService implements OnModuleInit {
   async update(
     id: string,
     updateUserDto: UpdateUserDto,
-    options?: { allowVerificationWrite?: boolean },
+    options?: { allowVerificationWrite?: boolean; isAdmin?: boolean },
   ): Promise<User | null> {
     const updateData: any = { ...updateUserDto };
+    // Never writable through this generic path (dedicated methods own them).
+    delete updateData.password;
+    delete updateData.tokenVersion;
+    delete updateData.resetPasswordToken;
+    delete updateData.resetPasswordExpires;
+    // SECURITY: HTTP self-service callers pass isAdmin:false. Money, role, account status
+    // and verification flags must never be settable by the account owner (mass assignment).
+    // Internal server-side callers omit `isAdmin` and keep full write access.
+    if (options?.isAdmin === false) {
+      for (const field of UsersService.SELF_UPDATE_FORBIDDEN_FIELDS) {
+        delete updateData[field];
+      }
+    }
     // System-managed fields — ignore client attempts. KYC approval is admin-only.
     delete updateData.storeSlug;
     delete updateData.kycApprovedAt;
@@ -606,7 +655,13 @@ export class UsersService implements OnModuleInit {
       }
     }
 
-    const updatedUser = await this.userModel.findByIdAndUpdate(id, { $set: updateData }, { new: true }).lean().exec() as unknown as User;
+    // Banning revokes every outstanding session token.
+    const revokeSessions = updateData.status === 'banned' && (existing as any)?.status !== 'banned';
+    const updatedUser = await this.userModel.findByIdAndUpdate(
+      id,
+      { $set: updateData, ...(revokeSessions ? { $inc: { tokenVersion: 1 } } : {}) },
+      { new: true },
+    ).lean().exec() as unknown as User;
 
     if ((existing as any)?.role === 'vendor') {
       const regionSet = typeof updateData.region === 'string' && updateData.region.trim()
@@ -897,19 +952,65 @@ export class UsersService implements OnModuleInit {
     return this.userModel.findByIdAndDelete(id).exec();
   }
 
+  /** Reset tokens are stored as a SHA-256 hex digest so a database leak does not expose live links. */
+  hashResetToken(token: string): string {
+    return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+  }
+
+  /** Save the hash of a freshly issued password-reset token. */
+  async setResetToken(userId: string, token: string, expires: Date): Promise<void> {
+    await this.userModel.findByIdAndUpdate(userId, {
+      $set: { resetPasswordToken: this.hashResetToken(token), resetPasswordExpires: expires },
+    }).exec();
+  }
+
   async findByResetToken(token: string): Promise<UserDocument | null> {
+    // SECURITY: reject non-strings so request JSON can never inject a Mongo operator.
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) return null;
     return this.userModel.findOne({
-      resetPasswordToken: token,
+      resetPasswordToken: this.hashResetToken(token.toLowerCase()),
       resetPasswordExpires: { $gt: new Date() }
     }).exec();
   }
 
-  async updatePassword(userId: string, newPassword: string): Promise<void> {
+  /**
+   * Set a new password, clear any reset token, and bump tokenVersion so every
+   * JWT issued before the change stops working. Returns the new tokenVersion.
+   */
+  async updatePassword(userId: string, newPassword: string): Promise<number> {
     const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
-    await this.userModel.findByIdAndUpdate(userId, {
-      $set: { password: hashedPassword },
-      $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 }
-    }).exec();
+    const updated = await this.userModel.findByIdAndUpdate(
+      userId,
+      {
+        $set: { password: hashedPassword },
+        $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 },
+        $inc: { tokenVersion: 1 },
+      },
+      { new: true },
+    )
+      .select('tokenVersion')
+      .lean()
+      .exec();
+    return Number((updated as any)?.tokenVersion || 0);
+  }
+
+  /** Atomically take `amount` from walletBalance only if the balance covers it. */
+  async debitWalletBalance(userId: string, amount: number): Promise<boolean> {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Enter a valid amount');
+    }
+    const result = await this.userModel
+      .updateOne({ _id: userId, walletBalance: { $gte: amount } }, { $inc: { walletBalance: -amount } })
+      .exec();
+    return result.modifiedCount > 0;
+  }
+
+  /** Atomically add `amount` back to walletBalance (refunds). */
+  async creditWalletBalance(userId: string, amount: number): Promise<void> {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Enter a valid amount');
+    }
+    await this.userModel.updateOne({ _id: userId }, { $inc: { walletBalance: amount } }).exec();
   }
 
   async clearKycApproval(userId: string): Promise<void> {
@@ -1523,6 +1624,8 @@ export class UsersService implements OnModuleInit {
           ...(locksSelling ? { kycApprovedByAdmin: false, subscriptionPaymentRequired: true } : {}),
         },
         ...(locksSelling ? { $unset: { kycApprovedAt: 1 } } : {}),
+        // Banning revokes every outstanding session token (JwtStrategy checks tokenVersion).
+        ...(status === 'banned' ? { $inc: { tokenVersion: 1 } } : {}),
       },
       { new: true },
     ).lean().exec() as unknown as User;

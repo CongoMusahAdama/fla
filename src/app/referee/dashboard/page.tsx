@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { LayoutDashboard, Wallet, Calendar, Copy, LogOut, CheckCircle2, History, Package, Eye, EyeOff, RefreshCcw, Search, MapPin, Plus, X as XIcon, Download, Store } from 'lucide-react';
 import { GHANA_REGIONS } from '@/lib/ghana-regions';
 import { fetchProductCategories, withAllProductCategory } from '@/lib/product-categories';
@@ -306,7 +307,7 @@ export default function RefereeDashboard() {
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: `${label} copied!`,
+                title: `${escapeHtml(label)} copied!`,
                 showConfirmButton: false,
                 timer: 2000
             });

@@ -206,7 +206,8 @@ export class UsersController {
   @UseGuards(AuthGuard('jwt'))
   update(@Request() req, @Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
     this.assertAdminOrSelf(req, id);
-    return this.usersService.update(id, updateUserDto);
+    // Non-admins (self-update) cannot touch balances, role, status or verification fields.
+    return this.usersService.update(id, updateUserDto, { isAdmin: req.user.role === 'admin' });
   }
 
   @Delete(':id')

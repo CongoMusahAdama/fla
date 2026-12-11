@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Megaphone, Plus, Trash2, CheckCircle2, Clock, UploadCloud, ImageIcon, X } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { getImageUrl } from '@/lib/utils';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
 
@@ -208,7 +209,7 @@ export default function AdminBillboards({
         timer: 1600,
       });
     } catch (err: any) {
-      Swal.fire('Upload failed', err.message || 'Could not upload image', 'error');
+      Swal.fire('Upload failed', escapeHtml(err.message || 'Could not upload image'), 'error');
     } finally {
       setUploading(false);
     }
@@ -273,7 +274,7 @@ export default function AdminBillboards({
         timer: 2000,
       });
     } catch (err: any) {
-      Swal.fire('Save failed', err.message || 'Could not save billboard', 'error');
+      Swal.fire('Save failed', escapeHtml(err.message || 'Could not save billboard'), 'error');
     } finally {
       setSaving(false);
     }

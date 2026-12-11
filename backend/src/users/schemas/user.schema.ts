@@ -258,6 +258,10 @@ export class User {
     @Prop()
     resetPasswordExpires?: Date;
 
+    /** Bumped on password change/reset and ban; JWTs carrying an older value are rejected. */
+    @Prop({ default: 0 })
+    tokenVersion: number;
+
     // ─── Referee (Affiliate) Fields ───────────────────────────────────────────
     /** Unique short code used in referral links e.g. REF-A1B2C3 */
     @Prop({ unique: true, sparse: true, index: true })

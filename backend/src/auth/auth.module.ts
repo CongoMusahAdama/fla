@@ -14,10 +14,14 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
 import { resolveJwtSecret } from '../common/env-secrets.util';
+import { MongooseModule } from '@nestjs/mongoose';
+import { User, UserSchema } from '../users/schemas/user.schema';
 
 @Module({
   imports: [
     forwardRef(() => UsersModule),
+    // JwtStrategy reads role/status/tokenVersion straight from the users collection.
+    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     EmailModule,
     OtpModule,
     NotificationsModule,

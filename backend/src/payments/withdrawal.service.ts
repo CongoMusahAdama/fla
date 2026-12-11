@@ -14,10 +14,15 @@ export class WithdrawalService {
     ) { }
 
     async requestWithdrawal(vendorId: string, amount: number, paymentDetails: any) {
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+            throw new BadRequestException('Enter a valid withdrawal amount');
+        }
+        paymentDetails = paymentDetails || {};
+
         const vendor = await this.usersService.findOneById(vendorId);
         if (!vendor) throw new NotFoundException('Vendor not found');
 
-        if (vendor.walletBalance < amount) {
+        if (Number(vendor.walletBalance || 0) < amount) {
             throw new BadRequestException('Insufficient balance');
         }
 
@@ -44,44 +49,56 @@ export class WithdrawalService {
             notes: paymentDetails.notes,
         });
 
-        // Deduct from wallet balance immediately (locked in request)
-        await this.usersService.update(vendorId, {
-            walletBalance: vendor.walletBalance - amount
-        });
+        // Deduct atomically: the balance check and the debit are one Mongo operation,
+        // so two parallel requests cannot both spend the same money.
+        const debited = await this.usersService.debitWalletBalance(vendorId, amount);
+        if (!debited) {
+            throw new BadRequestException('Insufficient balance');
+        }
 
-        return withdrawal.save();
+        try {
+            return await withdrawal.save();
+        } catch (err) {
+            // Saving the request failed: give the money back.
+            await this.usersService.creditWalletBalance(vendorId, amount);
+            throw err;
+        }
     }
 
     async approveWithdrawal(withdrawalId: string, adminNotes?: string) {
-        const withdrawal = await this.withdrawalModel.findById(withdrawalId);
-        if (!withdrawal) throw new NotFoundException('Withdrawal request not found');
-        if (withdrawal.status !== 'pending') throw new BadRequestException('Withdrawal is not pending');
-
-        withdrawal.status = 'processed';
-        withdrawal.adminNotes = adminNotes;
-        withdrawal.processedAt = new Date();
-
-        return withdrawal.save();
+        // Atomic pending -> processed, so approve and decline cannot both win.
+        const withdrawal = await this.withdrawalModel.findOneAndUpdate(
+            { _id: withdrawalId, status: 'pending' },
+            { $set: { status: 'processed', adminNotes, processedAt: new Date() } },
+            { new: true },
+        );
+        if (!withdrawal) {
+            const exists = await this.withdrawalModel.exists({ _id: withdrawalId });
+            if (!exists) throw new NotFoundException('Withdrawal request not found');
+            throw new BadRequestException('Withdrawal is not pending');
+        }
+        return withdrawal;
     }
 
     async declineWithdrawal(withdrawalId: string, adminNotes?: string) {
-        const withdrawal = await this.withdrawalModel.findById(withdrawalId);
-        if (!withdrawal) throw new NotFoundException('Withdrawal request not found');
-        if (withdrawal.status !== 'pending') throw new BadRequestException('Withdrawal is not pending');
-
-        withdrawal.status = 'declined';
-        withdrawal.adminNotes = adminNotes;
-        withdrawal.declinedAt = new Date();
-
-        // Refund the amount back to vendor's wallet
-        const vendor = await this.usersService.findOneById(withdrawal.vendorId.toString());
-        if (vendor) {
-            await this.usersService.update(withdrawal.vendorId.toString(), {
-                walletBalance: vendor.walletBalance + withdrawal.amount
-            });
+        // Claim the pending request atomically so a double-click cannot refund twice.
+        const withdrawal = await this.withdrawalModel.findOneAndUpdate(
+            { _id: withdrawalId, status: 'pending' },
+            { $set: { status: 'declined', adminNotes, declinedAt: new Date() } },
+            { new: true },
+        );
+        if (!withdrawal) {
+            const exists = await this.withdrawalModel.exists({ _id: withdrawalId });
+            if (!exists) throw new NotFoundException('Withdrawal request not found');
+            throw new BadRequestException('Withdrawal is not pending');
         }
 
-        return withdrawal.save();
+        // Refund the amount back to vendor's wallet ($inc — no read-then-write race)
+        if (Number(withdrawal.amount) > 0) {
+            await this.usersService.creditWalletBalance(withdrawal.vendorId.toString(), Number(withdrawal.amount));
+        }
+
+        return withdrawal;
     }
 
     async getVendorWithdrawals(vendorId: string) {

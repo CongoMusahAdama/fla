@@ -22,30 +22,33 @@ export function configureApp(app: INestApplication) {
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:", "https://res.cloudinary.com"],
-        connectSrc: ["'self'", "*"], // Temporarily broad for dev, should be restricted to API in prod
+        connectSrc: ["'self'"],
       },
     },
   }));
 
   // Enable CORS with specific whitelist for security
-  const allowedOrigins = [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:3002',
-    'http://flamingo-store1.com',
-    'https://flamingo-store1.com',
-    'http://www.flamingo-store1.com',
-    'https://www.flamingo-store1.com',
-    process.env.FRONTEND_URL?.trim().replace(/\/+$/, ''),
-  ].filter(Boolean);
-
-  // Allow any Vercel deployment URL (production alias + preview builds).
-  const vercelOriginPattern = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i;
+  // Credentialed CORS: only exact, trusted origins. Never allow a wildcard host pattern
+  // (e.g. *.vercel.app) — anyone can deploy a page there and read authenticated responses.
+  // Preview deployments can be added explicitly via CORS_EXTRA_ORIGINS (comma-separated).
+  const normalizeOrigin = (o?: string) => o?.trim().replace(/\/+$/, '') || '';
+  const isProduction = process.env.NODE_ENV === 'production';
+  const allowedOrigins = new Set<string>(
+    [
+      'https://flamingo-store1.com',
+      'https://www.flamingo-store1.com',
+      ...(isProduction
+        ? []
+        : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002']),
+      normalizeOrigin(process.env.FRONTEND_URL),
+      ...(process.env.CORS_EXTRA_ORIGINS || '').split(',').map(normalizeOrigin),
+    ].filter(Boolean),
+  );
 
   app.enableCors({
     origin: (origin, callback) => {
       // Non-browser clients (curl, mobile apps, same-origin) send no Origin.
-      if (!origin || allowedOrigins.includes(origin) || vercelOriginPattern.test(origin)) {
+      if (!origin || allowedOrigins.has(origin)) {
         callback(null, true);
       } else {
         callback(new Error(`Origin ${origin} not allowed by CORS`));

@@ -6,7 +6,9 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { CronController } from './cron.controller';
 import { AppService } from './app.service';
-import { MongooseModule } from '@nestjs/mongoose';
+import { MongooseModule, getConnectionToken } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import { MongoThrottlerStorage } from './common/mongo-throttler.storage';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { OrdersModule } from './orders/orders.module';
@@ -37,10 +39,15 @@ import { CommunityModule } from './community/community.module';
     }),
     // Auth/OTP/upload stay tightly @Throttle'd. Public catalog uses @SkipThrottle so
     // 100 shoppers (or one mobile CGNAT IP) searching together won't get 429s.
-    ThrottlerModule.forRoot([{
-      ttl: 60000,
-      limit: 400,
-    }]),
+    // Counters live in MongoDB so all serverless instances share them (the default
+    // in-memory store is per-instance on Vercel). Fails open if Mongo is unavailable.
+    ThrottlerModule.forRootAsync({
+      inject: [getConnectionToken()],
+      useFactory: (connection: Connection) => ({
+        throttlers: [{ ttl: 60000, limit: 400 }],
+        storage: new MongoThrottlerStorage(connection),
+      }),
+    }),
     UsersModule,
     AuthModule,
     OrdersModule,

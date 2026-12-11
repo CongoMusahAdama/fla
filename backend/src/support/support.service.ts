@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Support, SupportDocument } from './schemas/support.schema';
@@ -14,10 +14,13 @@ export class SupportService {
     ) { }
 
     async createDispute(userId: string, data: any): Promise<Support> {
+        // Only accept the fields a customer may set — never status/messages/userId from the body.
         const dispute = new this.supportModel({
-            ...data,
+            orderId: data?.orderId,
+            category: data?.category,
+            description: data?.description,
             userId: new Types.ObjectId(userId),
-            vendorId: data.vendorId ? new Types.ObjectId(data.vendorId) : undefined
+            vendorId: data?.vendorId ? new Types.ObjectId(data.vendorId) : undefined
         });
         const saved = await dispute.save();
 
@@ -46,6 +49,9 @@ export class SupportService {
     async addMessage(disputeId: string, senderId: string, senderRole: string, message: string, attachments: string[] = []): Promise<Support> {
         const dispute = await this.supportModel.findById(disputeId).exec();
         if (!dispute) throw new NotFoundException('Dispute not found');
+        if (!this.canAccess(dispute, senderId, senderRole)) {
+            throw new ForbiddenException('You do not have access to this dispute');
+        }
 
         const newMessage = {
             senderId: new Types.ObjectId(senderId),
@@ -71,6 +77,13 @@ export class SupportService {
         }
 
         return saved;
+    }
+
+    /** Admins, the customer who opened the dispute, and the vendor it is against. */
+    canAccess(dispute: { userId?: any; vendorId?: any }, userId: string, role: string): boolean {
+        if (role === 'admin') return true;
+        const idOf = (v: any) => (v && v._id ? v._id : v)?.toString?.();
+        return idOf(dispute.userId) === userId || (!!dispute.vendorId && idOf(dispute.vendorId) === userId);
     }
 
     async findByUser(userId: string): Promise<Support[]> {

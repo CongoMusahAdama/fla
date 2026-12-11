@@ -2,6 +2,7 @@ import { IsString, IsOptional, IsEmail, MinLength, Matches } from 'class-validat
 
 export class UpdateUserDto {
     @IsString()
+    @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
     @IsOptional()
     name?: string;
 
@@ -14,6 +15,7 @@ export class UpdateUserDto {
     phone?: string;
 
     @IsString()
+    @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
     @IsOptional()
     shopName?: string;
 

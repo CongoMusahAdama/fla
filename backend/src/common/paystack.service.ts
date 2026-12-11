@@ -26,11 +26,19 @@ export class PaystackService {
      * Verifies that the request actually came from Paystack
      */
     verifyWebhookSignature(signature: string, payload: any): boolean {
-        const hash = crypto
-            .createHmac('sha512', this.secretKey)
-            .update(JSON.stringify(payload))
-            .digest('hex');
-        return hash === signature;
+        // Without a secret the HMAC would be computable by anyone — refuse instead.
+        if (!this.secretKey || typeof signature !== 'string' || !signature) {
+            return false;
+        }
+        const expected = Buffer.from(
+            crypto.createHmac('sha512', this.secretKey).update(JSON.stringify(payload)).digest('hex'),
+            'utf8',
+        );
+        const received = Buffer.from(signature.trim().toLowerCase(), 'utf8');
+        if (expected.length !== received.length) {
+            return false;
+        }
+        return crypto.timingSafeEqual(expected, received);
     }
 
     async createSubaccount(data: {

@@ -11,6 +11,7 @@ import {
     Camera, Calendar, Users, Briefcase, FileText, ShieldCheck, Hash, Shield, ImagePlus, Loader2
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { escapeHtml, safeInternalPath } from '@/lib/escape-html';
 import { Suspense } from 'react';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import { TermsAcceptanceScreen } from '@/components/auth/TermsAcceptanceScreen';
@@ -174,10 +175,18 @@ const LoginForm = ({ onLogin, onForgotPassword }: { onLogin: (id: string, pass: 
     );
 };
 
+/** One-time codes (vendor phone OTP and email reset code) are 6 digits. */
+const OTP_LENGTH = 6;
+const emptyOtp = (): string[] => Array(OTP_LENGTH).fill('');
+
+/** Shop names / names may not contain angle brackets (backend rejects them). */
+const NAME_ANGLE_BRACKET_MESSAGE = "Names can't contain < or >";
+const hasAngleBrackets = (value?: string | null) => /[<>]/.test(value || '');
+
 const ForgotPasswordForm = ({ onBack, onSubmit, onResetWithOTP }: { onBack: () => void, onSubmit: (email: string) => Promise<boolean>, onResetWithOTP: (email: string, code: string, pass: string) => void }) => {
     const [email, setEmail] = useState('');
     const [step, setStep] = useState<'email' | 'otp'>('email');
-    const [otp, setOtp] = useState(['', '', '', '']);
+    const [otp, setOtp] = useState<string[]>(emptyOtp);
     const [newPassword, setNewPassword] = useState('');
 
     const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -191,10 +200,21 @@ const ForgotPasswordForm = ({ onBack, onSubmit, onResetWithOTP }: { onBack: () =
         const newOtp = [...otp];
         newOtp[index] = value.slice(-1);
         setOtp(newOtp);
-        if (value && index < 3) {
+        if (value && index < OTP_LENGTH - 1) {
             const nextInput = document.getElementById(`reset-otp-${index + 1}`);
             nextInput?.focus();
         }
+    };
+
+    const handleOtpPaste = (e: React.ClipboardEvent) => {
+        const pasted = e.clipboardData.getData('Text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+        if (!pasted) return;
+        e.preventDefault();
+        const newOtp = [...otp];
+        pasted.split('').forEach((char, i) => {
+            newOtp[i] = char;
+        });
+        setOtp(newOtp);
     };
 
     return (
@@ -203,7 +223,7 @@ const ForgotPasswordForm = ({ onBack, onSubmit, onResetWithOTP }: { onBack: () =
                 <form onSubmit={handleEmailSubmit} className="space-y-6">
                     <div className="space-y-2">
                         <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Reset Password</h3>
-                        <p className="text-xs text-slate-500 font-medium leading-relaxed">Enter your email address and we'll send you a 4-digit code to reset your password.</p>
+                        <p className="text-xs text-slate-500 font-medium leading-relaxed">Enter your email address and we&apos;ll send you a 6-digit code to reset your password.</p>
                     </div>
 
                     <AuthInput
@@ -234,12 +254,12 @@ const ForgotPasswordForm = ({ onBack, onSubmit, onResetWithOTP }: { onBack: () =
                 <form onSubmit={(e) => { e.preventDefault(); onResetWithOTP(email, otp.join(''), newPassword); }} className="space-y-6">
                     <div className="space-y-2">
                         <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Enter Reset Code</h3>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">A 4-digit code was sent to {email}</p>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">A 6-digit code was sent to {email}</p>
                     </div>
 
-                    <div className="flex gap-3 mb-4">
+                    <div className="flex gap-2 mb-4">
                         {otp.map((digit, i) => (
-                            <input key={i} id={`reset-otp-${i}`} type="text" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} className="w-full aspect-square bg-slate-50 border-none rounded-2xl text-2xl font-black text-center focus:ring-4 focus:ring-slate-900/10" required />
+                            <input key={i} id={`reset-otp-${i}`} type="text" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} pattern="[0-9]" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onPaste={handleOtpPaste} className="w-full aspect-square bg-slate-50 border-none rounded-2xl text-2xl font-black text-center focus:ring-4 focus:ring-slate-900/10" required />
                         ))}
                     </div>
 
@@ -454,6 +474,16 @@ export const RegisterForm = ({
             return;
         }
 
+        if (hasAngleBrackets(name) || (role === 'vendor' && hasAngleBrackets(shopName))) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Check your name',
+                text: NAME_ANGLE_BRACKET_MESSAGE,
+                confirmButtonColor: '#F9CF5A',
+            });
+            return;
+        }
+
         if (role === 'vendor' && !shopName.trim()) {
             Swal.fire({
                 icon: 'warning',
@@ -496,6 +526,15 @@ export const RegisterForm = ({
     };
 
     const nextStep = () => {
+        if (hasAngleBrackets(name) || (role === 'vendor' && hasAngleBrackets(shopName))) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Check your name',
+                text: NAME_ANGLE_BRACKET_MESSAGE,
+                confirmButtonColor: '#F9CF5A',
+            });
+            return;
+        }
         if (role === 'vendor' && step === 3 && logoUploading) {
             Swal.fire({
                 icon: 'info',
@@ -1079,7 +1118,7 @@ function AuthContent() {
     const [showForgotPassword, setShowForgotPassword] = useState(false);
 
     const [showOTP, setShowOTP] = useState(false);
-    const [otp, setOtp] = useState(['', '', '', '']);
+    const [otp, setOtp] = useState<string[]>(emptyOtp);
     const [timer, setTimer] = useState(60);
     const [pendingVendorEmail, setPendingVendorEmail] = useState('');
     const [pendingVendorPhone, setPendingVendorPhone] = useState('');
@@ -1152,7 +1191,7 @@ function AuthContent() {
                 Swal.fire({
                     icon: 'success',
                     title: 'CODE SENT',
-                    text: 'Please check your email for the 4-digit reset code.',
+                    text: 'Please check your email for the 6-digit reset code.',
                     timer: 2000,
                     showConfirmButton: false,
                     customClass: { popup: 'rounded-[32px]' }
@@ -1314,7 +1353,7 @@ function AuthContent() {
                 otpAutoSendDone.current = false;
                 setShowOTP(true);
                 setTimer(60);
-                setOtp(['', '', '', '']);
+                setOtp(emptyOtp());
                 const isResume = result.message?.includes('not verified');
                 const phoneHint = data.phone ? maskPhone(data.phone) : 'your phone';
                 Swal.fire({
@@ -1322,7 +1361,7 @@ function AuthContent() {
                     iconColor: '#059669',
                     title: isResume ? 'VERIFY YOUR STUDIO' : 'CHECK YOUR PHONE',
                     html: `
-                        <p class="text-slate-600 text-sm mb-3">${result.message || `A 4-digit verification code has been sent via SMS to ${phoneHint}.`}</p>
+                        <p class="text-slate-600 text-sm mb-3">${escapeHtml(result.message || `A 6-digit verification code has been sent via SMS to ${phoneHint}.`)}</p>
                         ${!result.message?.includes('could not send') ? '<p class="text-xs text-slate-500">Your studio account is not active until you enter this code. No confirmation SMS is sent until verification is complete.</p>' : ''}
                     `,
                     confirmButtonText: 'ENTER CODE',
@@ -1394,7 +1433,7 @@ function AuthContent() {
             }
         });
         setTimeout(() => {
-            const redirectTo = searchParams.get('redirect');
+            const redirectTo = safeInternalPath(searchParams.get('redirect'));
             if (redirectTo) {
                 // If the redirect starts with 'checkout', we might want to trigger something specifically, 
                 // but usually just going back to the page works if the state is preserved (like the cart).
@@ -1433,15 +1472,16 @@ function AuthContent() {
         const newOtp = [...otp];
         newOtp[index] = value.slice(-1);
         setOtp(newOtp);
-        if (value && index < 3) {
+        if (value && index < OTP_LENGTH - 1) {
             const nextInput = document.getElementById(`otp-${index + 1}`);
             nextInput?.focus();
         }
     };
 
     const handlePaste = (e: React.ClipboardEvent) => {
-        const pastedData = e.clipboardData.getData('Text').slice(0, 4);
-        if (/^\d{1,4}$/.test(pastedData)) {
+        const pastedData = e.clipboardData.getData('Text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+        if (/^\d{1,6}$/.test(pastedData)) {
+            e.preventDefault();
             const newOtp = [...otp];
             pastedData.split('').forEach((char, i) => {
                 newOtp[i] = char;
@@ -1504,11 +1544,11 @@ function AuthContent() {
 
     const handleVerifyOtp = async () => {
         const code = otp.join('');
-        if (code.length < 4) {
+        if (code.length !== OTP_LENGTH) {
             Swal.fire({
                 icon: 'warning',
                 title: 'Incomplete Code',
-                text: 'Please enter all 4 digits.',
+                text: 'Please enter all 6 digits.',
                 customClass: { popup: 'rounded-[32px]' }
             });
             return;
@@ -1572,7 +1612,7 @@ function AuthContent() {
                     }
                 });
                 // Clear OTP inputs
-                setOtp(['', '', '', '']);
+                setOtp(emptyOtp());
             }
         } catch (error) {
             console.error('Verify OTP error:', error);
@@ -1784,15 +1824,17 @@ function AuthContent() {
                                     </div>
                                     <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">Verify Studio</h2>
                                     <p className="text-sm text-slate-500">
-                                        Code sent via SMS to {pendingVendorPhone ? maskPhone(pendingVendorPhone) : 'your phone'}. Enter the 4-digit code.
+                                        Code sent via SMS to {pendingVendorPhone ? maskPhone(pendingVendorPhone) : 'your phone'}. Enter the 6-digit code.
                                     </p>
                                 </div>
-                                <div className="flex gap-3 mb-8">
+                                <div className="flex gap-2 mb-8">
                                     {otp.map((digit, i) => (
                                         <input
                                             key={i}
                                             id={`otp-${i}`}
                                             type="text"
+                                            inputMode="numeric"
+                                            autoComplete={i === 0 ? 'one-time-code' : 'off'}
                                             maxLength={1}
                                             value={digit}
                                             onChange={(e) => handleOtpChange(i, e.target.value)}
@@ -1803,7 +1845,7 @@ function AuthContent() {
                                 </div>
                                 <button
                                     onClick={handleVerifyOtp}
-                                    disabled={otp.join('').length < 4}
+                                    disabled={otp.join('').length < OTP_LENGTH}
                                     className="w-full h-12 inline-flex items-center justify-center gap-2 bg-brand-lemon text-slate-900 rounded-full text-sm font-semibold tracking-wide mb-5 hover:bg-brand-lemon-hover transition-all shadow-lg shadow-brand-lemon/25 disabled:opacity-50"
                                 >
                                     Verify & Launch Hub

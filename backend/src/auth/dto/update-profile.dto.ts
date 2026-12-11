@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsArray, Matches } from 'class-validator';
 
 /**
  * Explicit whitelist for vendor/customer self-service profile updates.
@@ -6,6 +6,7 @@ import { IsString, IsOptional, IsArray } from 'class-validator';
  */
 export class UpdateProfileDto {
   @IsOptional()
+  @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
   @IsString()
   name?: string;
 
@@ -14,6 +15,7 @@ export class UpdateProfileDto {
   phone?: string;
 
   @IsOptional()
+  @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
   @IsString()
   shopName?: string;
 
@@ -24,14 +26,6 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   location?: string;
-
-  @IsOptional()
-  @IsString()
-  area?: string;
-
-  @IsOptional()
-  @IsString()
-  city?: string;
 
   @IsOptional()
   @IsString()

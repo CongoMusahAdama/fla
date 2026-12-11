@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export class CreateUserDto {
     @IsEmail()
@@ -10,6 +10,7 @@ export class CreateUserDto {
     password: string;
 
     @IsString()
+    @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
     @IsOptional()
     name?: string;
 
@@ -18,6 +19,7 @@ export class CreateUserDto {
     phone?: string;
 
     @IsString()
+    @Matches(/^[^<>]*$/, { message: 'Names cannot contain < or >' })
     @IsOptional()
     shopName?: string;
 

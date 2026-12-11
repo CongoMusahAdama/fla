@@ -187,8 +187,12 @@ export const VendorSettings: React.FC<VendorSettingsProps> = ({
                   type="text"
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
+                  aria-invalid={/[<>]/.test(shopName || '')}
                   className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-lemon/20 outline-none"
                 />
+                {/[<>]/.test(shopName || '') && (
+                  <p className="text-[11px] font-bold text-rose-600 ml-1">Names can&apos;t contain &lt; or &gt;</p>
+                )}
               </div>
               <div className="space-y-1.5 relative">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Store category</label>

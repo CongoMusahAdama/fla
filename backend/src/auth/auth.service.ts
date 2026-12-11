@@ -33,6 +33,7 @@ export class AuthService {
   }
 
   async validateUser(email: string, pass: string): Promise<any> {
+    if (typeof email !== 'string' || typeof pass !== 'string') return null;
     this.logger.debug(`Validating user: ${email}`);
     const user = await this.usersService.findOne(email);
     if (!user) {
@@ -49,6 +50,10 @@ export class AuthService {
     this.logger.debug(`Password match for ${email}: ${isMatch}`);
 
     if (isMatch) {
+      if (user.status === 'banned') {
+        // JwtStrategy rejects every token of a banned account; say so clearly at sign-in.
+        throw new UnauthorizedException('This account has been suspended. Please contact support.');
+      }
       const userObj = (user as any).toObject();
       const { password, ...result } = userObj;
       return result;
@@ -57,7 +62,12 @@ export class AuthService {
   }
 
   async login(user: any) {
-    const payload = { username: user.username || user.email, sub: user._id, role: user.role };
+    const payload = {
+      username: user.username || user.email,
+      sub: user._id,
+      role: user.role,
+      tv: Number(user.tokenVersion || 0),
+    };
     return {
       access_token: this.jwtService.sign(payload),
       user: this.mapPublicUser(user),
@@ -132,9 +142,30 @@ export class AuthService {
     return this.mapPublicUser(raw);
   }
 
-  issueAccessToken(user: { id: string; email: string; role: string }) {
-    const payload = { username: user.email, sub: user.id, role: user.role };
+  issueAccessToken(user: { id: string; email: string; role: string; tokenVersion?: number }) {
+    const payload = {
+      username: user.email,
+      sub: user.id,
+      role: user.role,
+      tv: Number(user.tokenVersion || 0),
+    };
     return this.jwtService.sign(payload);
+  }
+
+  /** Public session user plus a fresh token carrying the current tokenVersion. */
+  async getSessionWithToken(userId: string) {
+    const raw = (await this.usersService.findOneById(userId)) as any;
+    if (!raw) {
+      throw new UnauthorizedException('Session invalid');
+    }
+    const user = this.mapPublicUser(raw);
+    const access_token = this.issueAccessToken({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      tokenVersion: raw.tokenVersion,
+    });
+    return { user, access_token };
   }
 
   async acceptTerms(userId: string, version: string) {
@@ -380,13 +411,23 @@ export class AuthService {
       throw new ConflictException('Enter a password');
     }
 
-    await this.usersService.updatePassword(userId, newPassword);
+    // Bumps tokenVersion: every other session (older JWTs) is signed out.
+    const tokenVersion = await this.usersService.updatePassword(userId, newPassword);
     await this.usersService.setMustChangePassword(userId, false);
     const updated = await this.usersService.findOneById(userId);
-    return this.mapPublicUser(updated);
+    const publicUser = this.mapPublicUser(updated);
+    // Fresh token for the session that made the change (old one is now revoked).
+    const access_token = this.issueAccessToken({
+      id: publicUser.id,
+      email: publicUser.email,
+      role: publicUser.role,
+      tokenVersion,
+    });
+    return { ...publicUser, access_token };
   }
 
   async forgotPassword(email: string): Promise<void> {
+    if (typeof email !== 'string' || !email.trim()) return;
     this.logger.log(`ForgotPassword: Request received for: ${this.maskEmail(email)}`);
     const user = await this.usersService.findOne(email);
     if (!user) {
@@ -400,10 +441,8 @@ export class AuthService {
     expires.setHours(expires.getHours() + 1); // Token valid for 1 hour
 
     this.logger.log(`ForgotPassword: Saving reset token for user: ${this.maskEmail(user.email)}`);
-    await this.usersService.update((user as any)._id.toString(), {
-      resetPasswordToken: token,
-      resetPasswordExpires: expires
-    } as any);
+    // Only the SHA-256 of the token is stored; the plain token goes out in the email link.
+    await this.usersService.setResetToken((user as any)._id.toString(), token, expires);
 
     try {
       await this.emailService.sendPasswordResetEmail(user.email, user.name || 'User', token);
@@ -415,6 +454,10 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
+    if (typeof token !== 'string' || typeof newPassword !== 'string' || !newPassword.trim()) {
+      throw new Error('Invalid or expired reset token');
+    }
+    // updatePassword clears the token and bumps tokenVersion (signs out all sessions).
     const user = await this.usersService.findByResetToken(token);
     if (!user) {
       throw new Error('Invalid or expired reset token');
@@ -424,12 +467,14 @@ export class AuthService {
   }
 
   async forgotPasswordOTP(email: string): Promise<void> {
+    if (typeof email !== 'string' || !email.trim()) throw new Error('Enter your email address');
     const normalizedEmail = this.otpService.normalizeEmail(email);
     this.logger.log(`ForgotPassword: OTP Request for: ${this.maskEmail(normalizedEmail)}`);
     const user = await this.usersService.findOne(normalizedEmail);
     if (!user) {
+      // Answer the same way as for a real account, so this form can't reveal who has signed up.
       this.logger.warn(`ForgotPassword: No user found with email: ${this.maskEmail(normalizedEmail)}`);
-      throw new Error('Account not found');
+      return;
     }
 
     this.logger.log(`ForgotPassword: User found: ${user.name}. Generating OTP...`);
@@ -446,6 +491,14 @@ export class AuthService {
   }
 
   async resetPasswordWithOTP(email: string, code: string, newPassword: string): Promise<void> {
+    if (
+      typeof email !== 'string' ||
+      typeof code !== 'string' ||
+      typeof newPassword !== 'string' ||
+      !newPassword.trim()
+    ) {
+      throw new Error('Invalid or expired verification code');
+    }
     const normalizedEmail = this.otpService.normalizeEmail(email);
     const isValid = await this.otpService.verifyOTP('email', normalizedEmail, code);
     if (!isValid) {

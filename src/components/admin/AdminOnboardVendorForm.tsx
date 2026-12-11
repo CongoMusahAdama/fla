@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { escapeHtml } from '@/lib/escape-html';
 import { GHANA_REGIONS } from '@/lib/ghana-regions';
 import { shrinkImageForUpload } from '@/lib/shrink-image';
 
@@ -210,7 +211,7 @@ export default function AdminOnboardVendorForm({ token, onCreated, onClose }: Pr
         showConfirmButton: false,
       });
     } catch (err: any) {
-      Swal.fire('Failed', err.message || 'Could not onboard vendor', 'error');
+      Swal.fire('Failed', escapeHtml(err.message || 'Could not onboard vendor'), 'error');
     } finally {
       setSubmitting(false);
     }
