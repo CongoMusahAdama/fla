@@ -29,6 +29,14 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsString()
+  area?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
   address?: string;
 
   @IsOptional()
