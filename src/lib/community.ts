@@ -28,6 +28,10 @@ export type CommunityComment = {
   /** Set on a reply: the top-level comment it sits under. */
   parentId: string;
   replyToName: string;
+  likeCount: number;
+  likedByMe: boolean;
+  /** Written by the person viewing (their account, or this guest phone). */
+  mine: boolean;
   createdAt: string;
 };
 
@@ -125,9 +129,24 @@ export async function toggleCommunityLike(postId: string, token?: string | null)
   return read<{ liked: boolean; likeCount: number }>(res);
 }
 
-export async function fetchCommunityComments(postId: string) {
-  const res = await fetch(`${api()}/community/posts/${postId}/comments`, { cache: 'no-store' });
+export async function fetchCommunityComments(postId: string, token?: string | null) {
+  const q = new URLSearchParams();
+  const device = token ? '' : getDeviceId();
+  if (device) q.set('deviceId', device);
+  const res = await fetch(`${api()}/community/posts/${postId}/comments?${q}`, {
+    headers: headers(token),
+    cache: 'no-store',
+  });
   return read<CommunityComment[]>(res);
+}
+
+export async function toggleCommentLike(commentId: string, token?: string | null) {
+  const res = await fetch(`${api()}/community/comments/${commentId}/like`, {
+    method: 'POST',
+    headers: headers(token, true),
+    body: JSON.stringify(token ? {} : { deviceId: getDeviceId() }),
+  });
+  return read<{ liked: boolean; likeCount: number }>(res);
 }
 
 export async function addCommunityComment(
@@ -189,9 +208,11 @@ export async function fetchAdminCommunityPosts(token: string, search: string, pa
   return read<CommunityPage>(res);
 }
 
-export async function deleteCommunityComment(commentId: string, token: string) {
-  const res = await fetch(`${api()}/community/comments/${commentId}`, { method: 'DELETE', headers: headers(token) });
-  return read<{ deleted: boolean }>(res);
+/** Signed-in people use their account; guests prove it's their comment with this phone's id. */
+export async function deleteCommunityComment(commentId: string, token?: string | null) {
+  const q = token ? '' : `?deviceId=${encodeURIComponent(getDeviceId())}`;
+  const res = await fetch(`${api()}/community/comments/${commentId}${q}`, { method: 'DELETE', headers: headers(token) });
+  return read<{ deleted: boolean; removed?: number }>(res);
 }
 
 /** "5m", "3h", "2d", or a date, like a social feed. */

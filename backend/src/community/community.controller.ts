@@ -47,8 +47,16 @@ export class CommunityController {
 
   @SkipThrottle()
   @Get('posts/:id/comments')
-  comments(@Param('id') id: string) {
-    return this.community.listComments(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  comments(@Param('id') id: string, @Query('deviceId') deviceId: string, @Request() req: Req) {
+    return this.community.listComments(id, req.user, deviceId);
+  }
+
+  @Post('comments/:id/like')
+  @UseGuards(OptionalJwtAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  likeComment(@Param('id') id: string, @Body() dto: LikeCommunityPostDto, @Request() req: Req) {
+    return this.community.toggleCommentLike(id, req.user, dto.deviceId);
   }
 
   @Post('posts/:id/comments')
@@ -81,9 +89,11 @@ export class CommunityController {
     return this.community.myStats(req.user);
   }
 
+  /** Admin, the post's vendor, or the author (account, or the guest's own phone). */
   @Delete('comments/:id')
-  @UseGuards(AuthGuard('jwt'))
-  removeComment(@Param('id') id: string, @Request() req: Req) {
-    return this.community.deleteComment(id, req.user);
+  @UseGuards(OptionalJwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  removeComment(@Param('id') id: string, @Query('deviceId') deviceId: string, @Request() req: Req) {
+    return this.community.deleteComment(id, req.user, deviceId);
   }
 }

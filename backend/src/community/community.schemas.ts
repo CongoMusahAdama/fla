@@ -88,6 +88,9 @@ export class CommunityComment {
   /** Name of the person being replied to, shown as "@name". */
   @Prop()
   replyToName?: string;
+
+  @Prop({ default: 0 })
+  likeCount: number;
 }
 export type CommunityCommentDocument = CommunityComment & Document;
 export const CommunityCommentSchema = SchemaFactory.createForClass(CommunityComment);
@@ -127,3 +130,31 @@ export type CommunityLikeDocument = CommunityLike & Document;
 export const CommunityLikeSchema = SchemaFactory.createForClass(CommunityLike);
 CommunityLikeSchema.index({ postId: 1, actorKey: 1 }, { unique: true });
 CommunityLikeSchema.index({ actorKey: 1 });
+
+/** One like per person per comment. actorKey is "user:<id>" or "device:<id>". */
+@Schema({ timestamps: true })
+export class CommunityCommentLike {
+  @Prop({ type: Types.ObjectId, ref: 'CommunityComment', required: true })
+  commentId: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'CommunityPost', required: true, index: true })
+  postId: Types.ObjectId;
+
+  @Prop({ required: true })
+  actorKey: string;
+}
+export type CommunityCommentLikeDocument = CommunityCommentLike & Document;
+export const CommunityCommentLikeSchema = SchemaFactory.createForClass(CommunityCommentLike);
+CommunityCommentLikeSchema.index({ commentId: 1, actorKey: 1 }, { unique: true });
+
+/**
+ * Remembers that a like was already announced ("post:<id>:<actorKey>" or "comment:<id>:<actorKey>"),
+ * so unliking and liking again never sends a second notification.
+ */
+@Schema({ timestamps: true })
+export class CommunityLikeNotice {
+  @Prop({ required: true, unique: true })
+  key: string;
+}
+export type CommunityLikeNoticeDocument = CommunityLikeNotice & Document;
+export const CommunityLikeNoticeSchema = SchemaFactory.createForClass(CommunityLikeNotice);

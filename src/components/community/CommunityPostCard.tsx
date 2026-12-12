@@ -13,6 +13,7 @@ import {
   deleteCommunityComment,
   deleteCommunityPost,
   fetchCommunityComments,
+  toggleCommentLike,
   FOLLOW_EVENT,
   FollowChange,
   getSavedGuest,
@@ -134,7 +135,7 @@ export function CommunityPostCard({ post, onDeleted, startWithComments = false }
 
   const loadComments = useCallback(async () => {
     try {
-      setComments(await fetchCommunityComments(post._id));
+      setComments(await fetchCommunityComments(post._id, token));
     } catch {
       setComments([]);
     }
@@ -209,7 +210,6 @@ export function CommunityPostCard({ post, onDeleted, startWithComments = false }
   };
 
   const removeComment = async (id: string) => {
-    if (!token) return;
     const hasReplies = (comments || []).some((c) => c.parentId === id);
     const ok = await Swal.fire({
       title: "Delete this comment?",
@@ -242,13 +242,27 @@ export function CommunityPostCard({ post, onDeleted, startWithComments = false }
     }
   };
 
+  /** Heart on a comment: changes straight away, then the server confirms. */
+  const likeComment = async (c: CommunityComment) => {
+    const next = !c.likedByMe;
+    const patch = (liked: boolean, count: number) =>
+      setComments((list) => (list || []).map((x) => (x._id === c._id ? { ...x, likedByMe: liked, likeCount: count } : x)));
+    patch(next, Math.max(0, (c.likeCount || 0) + (next ? 1 : -1)));
+    try {
+      const res = await toggleCommentLike(c._id, token);
+      patch(res.liked, res.likeCount);
+    } catch {
+      patch(c.likedByMe, c.likeCount || 0);
+    }
+  };
+
   const startReply = (c: CommunityComment) => {
     setReplyTo({ id: c._id, name: c.authorName });
     setTimeout(() => draftRef.current?.focus(), 0);
   };
 
   const renderComment = (c: CommunityComment, isReply: boolean) => {
-    const canDelete = !!token && (isAdmin || isOwner || (!!myId && c.userId === myId));
+    const canDelete = c.mine || (!!token && (isAdmin || isOwner || (!!myId && c.userId === myId)));
     return (
       <div className="flex gap-2.5">
         <div className={`${isReply ? "w-7 h-7 text-[10px]" : "w-8 h-8 text-xs"} rounded-full bg-slate-100 flex items-center justify-center font-black text-slate-500 shrink-0`}>
@@ -277,13 +291,25 @@ export function CommunityPostCard({ post, onDeleted, startWithComments = false }
               {c.text}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => startReply(c)}
-            className="mt-0.5 ml-3 text-[11px] font-bold text-slate-500 hover:text-slate-900"
-          >
-            Reply
-          </button>
+          <div className="mt-0.5 ml-3 flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => likeComment(c)}
+              aria-pressed={c.likedByMe}
+              aria-label={c.likedByMe ? "Unlike comment" : "Like comment"}
+              className={`inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${c.likedByMe ? "text-rose-500" : "text-slate-500 hover:text-rose-500"}`}
+            >
+              <Heart className="w-3.5 h-3.5" fill={c.likedByMe ? "currentColor" : "none"} />
+              {c.likeCount > 0 ? <span className="tabular-nums">{c.likeCount}</span> : "Like"}
+            </button>
+            <button
+              type="button"
+              onClick={() => startReply(c)}
+              className="text-[11px] font-bold text-slate-500 hover:text-slate-900"
+            >
+              Reply
+            </button>
+          </div>
         </div>
       </div>
     );

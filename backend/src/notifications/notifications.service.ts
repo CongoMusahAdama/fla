@@ -6,7 +6,16 @@ import { PushService } from './push.service';
 import { Recipient, recipientFilter } from './recipient';
 
 /** image/icon only go to the phone notification; they aren't stored. */
-type NotificationData = { title: string; message: string; type?: string; link?: string; image?: string; icon?: string };
+type NotificationData = {
+    title: string;
+    message: string;
+    type?: string;
+    link?: string;
+    image?: string;
+    icon?: string;
+    /** false = only shows in the app's bell, never pings the phone (e.g. likes). */
+    push?: boolean;
+};
 
 @Injectable()
 export class NotificationsService {
@@ -29,8 +38,9 @@ export class NotificationsService {
      * failure never breaks the action that caused it.
      */
     async notify(r: Recipient, data: NotificationData): Promise<Notification> {
-        const { image, icon, ...stored } = data;
+        const { image, icon, push, ...stored } = data;
         const saved = await this.notificationModel.create({ ...recipientFilter(r), ...stored });
+        if (push === false) return saved;
         try {
             const badge = await this.unreadCountFor(r);
             await this.push.sendTo(r, {

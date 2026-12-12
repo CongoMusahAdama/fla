@@ -14,6 +14,10 @@ import {
   CommunityCommentDocument,
   CommunityLike,
   CommunityLikeDocument,
+  CommunityCommentLike,
+  CommunityCommentLikeDocument,
+  CommunityLikeNotice,
+  CommunityLikeNoticeDocument,
   CommunityPost,
   CommunityPostDocument,
 } from './community.schemas';
@@ -58,6 +62,8 @@ export class CommunityService {
     @Optional() private readonly notifications?: NotificationsService,
     @InjectModel(CommunityFollow.name) private followModel?: Model<CommunityFollowDocument>,
     @InjectModel(CommunityReminder.name) private reminderModel?: Model<CommunityReminderDocument>,
+    @InjectModel(CommunityCommentLike.name) private commentLikeModel?: Model<CommunityCommentLikeDocument>,
+    @InjectModel(CommunityLikeNotice.name) private likeNoticeModel?: Model<CommunityLikeNoticeDocument>,
   ) {}
 
   /** Which of these vendors the viewer follows. */
@@ -327,6 +333,7 @@ export class CommunityService {
       this.postModel.deleteOne({ _id: post._id }).exec(),
       this.commentModel.deleteMany({ postId: post._id }).exec(),
       this.likeModel.deleteMany({ postId: post._id }).exec(),
+      this.commentLikeModel?.deleteMany({ postId: post._id }).exec(),
     ]);
     return { deleted: true };
   }
@@ -358,10 +365,87 @@ export class CommunityService {
       .select('likeCount')
       .lean()
       .exec();
+    const owner = recipientFromKey(`user:${String(post.vendorId)}`);
+    if (owner && key !== `user:${String(post.vendorId)}`) {
+      await this.announceLike(`post:${String(post._id)}:${key}`, owner, key, 'liked your post', post.text, post._id);
+    }
     return { liked: true, likeCount: Number((updated as any)?.likeCount ?? 1) };
   }
 
-  async listComments(postId: string) {
+  /** Heart on a comment or reply. Same rules as post likes. */
+  async toggleCommentLike(commentId: string, actor: Actor, deviceId?: string) {
+    if (!this.commentLikeModel) throw new BadRequestException('Likes are not available.');
+    if (!Types.ObjectId.isValid(commentId)) throw new NotFoundException('Comment not found');
+    const comment = await this.commentModel.findById(commentId).lean().exec();
+    if (!comment) throw new NotFoundException('Comment not found');
+    const key = actorKeyFor(actor, deviceId);
+    if (!key) throw new BadRequestException('Could not identify this device.');
+
+    const removed = await this.commentLikeModel.findOneAndDelete({ commentId: comment._id, actorKey: key }).exec();
+    if (removed) {
+      const updated = await this.commentModel
+        .findOneAndUpdate({ _id: comment._id, likeCount: { $gt: 0 } }, { $inc: { likeCount: -1 } }, { new: true })
+        .select('likeCount')
+        .lean()
+        .exec();
+      return { liked: false, likeCount: Number((updated as any)?.likeCount ?? 0) };
+    }
+    try {
+      await this.commentLikeModel.create({ commentId: comment._id, postId: comment.postId, actorKey: key });
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err;
+      return { liked: true, likeCount: Number((comment as any).likeCount || 0) };
+    }
+    const updated = await this.commentModel
+      .findByIdAndUpdate(comment._id, { $inc: { likeCount: 1 } }, { new: true })
+      .select('likeCount')
+      .lean()
+      .exec();
+
+    // Tell the comment's author: their account, or the guest phone that wrote it.
+    const authorKey = comment.userId
+      ? `user:${String(comment.userId)}`
+      : (comment as any).deviceId
+        ? `device:${String((comment as any).deviceId)}`
+        : '';
+    const author = authorKey ? recipientFromKey(authorKey) : null;
+    if (author && authorKey !== key) {
+      await this.announceLike(
+        `comment:${String(comment._id)}:${key}`,
+        author,
+        key,
+        comment.parentId ? 'liked your reply' : 'liked your comment',
+        comment.text,
+        comment.postId,
+      );
+    }
+    return { liked: true, likeCount: Number((updated as any)?.likeCount ?? 1) };
+  }
+
+  /**
+   * In-app only (the bell), never a phone ping, and only the first time this
+   * person likes this post or comment, so unlike/like again doesn't repeat it.
+   */
+  private async announceLike(noticeKey: string, to: Recipient, likerKey: string, what: string, text: string, postId: unknown) {
+    if (!this.notifications || !this.likeNoticeModel) return;
+    try {
+      await this.likeNoticeModel.create({ key: noticeKey });
+    } catch (err: any) {
+      if (err?.code === 11000) return; // already announced
+      this.logger.warn(`Like notice failed: ${err?.message || err}`);
+      return;
+    }
+    let who = 'Someone';
+    if (likerKey.startsWith('user:')) {
+      const u = await this.userModel.findById(likerKey.slice(5)).select('name shopName role').lean().exec();
+      who = ((u as any)?.role === 'vendor' && (u as any)?.shopName) || (u as any)?.name || who;
+    }
+    await this.notifications
+      .notify(to, { title: `${who} ${what}`, message: preview(String(text || '')), type: 'community', link: postLink(postId), push: false })
+      .catch((err) => this.logger.warn(`Like notification failed: ${err?.message || err}`));
+  }
+
+  async listComments(postId: string, actor?: Actor, deviceId?: string) {
     const post = await this.findPostOr404(postId);
     const comments = await this.commentModel
       .find({ postId: post._id })
@@ -369,7 +453,17 @@ export class CommunityService {
       .limit(200)
       .lean()
       .exec();
-    return comments.map((c: any) => this.shapeComment(c));
+    const key = actorKeyFor(actor, deviceId);
+    const liked = new Set<string>();
+    if (key && this.commentLikeModel && comments.length) {
+      const rows = await this.commentLikeModel
+        .find({ postId: post._id, actorKey: key })
+        .select('commentId')
+        .lean()
+        .exec();
+      rows.forEach((r: any) => liked.add(String(r.commentId)));
+    }
+    return comments.map((c: any) => this.shapeComment(c, { key, liked: liked.has(String(c._id)) }));
   }
 
   /** Vendors, signed-in buyers, or guests with a name and WhatsApp number. */
@@ -442,11 +536,14 @@ export class CommunityService {
     }
     // Wait, so a serverless function doesn't stop before the notifications go out.
     await Promise.all(tasks);
-    return this.shapeComment(comment.toObject());
+    return this.shapeComment(comment.toObject(), {
+      key: actorKeyFor(actor, String(data.deviceId || '') || undefined),
+      liked: false,
+    });
   }
 
   /** Admin, the vendor who owns the post, or the signed-in author can delete a comment. */
-  async deleteComment(commentId: string, actor: Actor) {
+  async deleteComment(commentId: string, actor: Actor, deviceId?: string) {
     if (!Types.ObjectId.isValid(commentId)) throw new NotFoundException('Comment not found');
     const comment = await this.commentModel.findById(commentId).lean().exec();
     if (!comment) throw new NotFoundException('Comment not found');
@@ -456,10 +553,14 @@ export class CommunityService {
     const allowed =
       actor?.role === 'admin' ||
       (uid && post && String(post.vendorId) === uid) ||
-      (uid && comment.userId && String(comment.userId) === uid);
+      (uid && comment.userId && String(comment.userId) === uid) ||
+      // A guest can remove what they wrote from the same phone.
+      (!comment.userId && !!(comment as any).deviceId && isValidDeviceId(deviceId) && (comment as any).deviceId === deviceId);
     if (!allowed) throw new ForbiddenException('You cannot delete this comment.');
 
     // Deleting a comment also removes the replies under it.
+    const replyIds = (await this.commentModel.find({ parentId: comment._id }).select('_id').lean().exec()).map((r: any) => r._id);
+    await this.commentLikeModel?.deleteMany({ commentId: { $in: [comment._id, ...replyIds] } }).exec();
     const replies = await this.commentModel.deleteMany({ parentId: comment._id }).exec();
     await this.commentModel.deleteOne({ _id: comment._id }).exec();
     const removed = 1 + (replies.deletedCount || 0);
@@ -546,7 +647,11 @@ export class CommunityService {
   }
 
   /** Never exposes the guest's phone number. */
-  private shapeComment(c: any) {
+  private shapeComment(c: any, viewer?: { key: string | null; liked: boolean }) {
+    const key = viewer?.key || '';
+    const mine =
+      !!key &&
+      ((c.userId && key === `user:${String(c.userId)}`) || (!c.userId && c.deviceId && key === `device:${String(c.deviceId)}`));
     return {
       _id: String(c._id),
       text: c.text,
@@ -556,6 +661,9 @@ export class CommunityService {
       userId: c.userId ? String(c.userId) : '',
       parentId: c.parentId ? String(c.parentId) : '',
       replyToName: c.replyToName || '',
+      likeCount: c.likeCount || 0,
+      likedByMe: !!viewer?.liked,
+      mine: !!mine,
       createdAt: c.createdAt,
     };
   }
