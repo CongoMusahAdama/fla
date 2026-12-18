@@ -21,6 +21,7 @@ import {
 import Swal from 'sweetalert2';
 import { escapeHtml } from '@/lib/escape-html';
 import { WhatsAppLeadButton } from '@/components/WhatsAppLeadButton';
+import { FollowVendorButton } from '@/components/FollowVendorButton';
 import { isVendorWhatsappPaused, notifyVendorWhatsappPaused, showsShopCheckout, showsWhatsappLead, subscribeVendorWhatsappPaused } from '@/lib/whatsapp-clicks';
 
 interface ProductCardProps {
@@ -57,9 +58,11 @@ interface ProductCardProps {
     listingMode?: 'shop' | 'contact' | 'both';
     whatsappLeadAvailable?: boolean;
     hidePrice?: boolean;
+    /** 'list' puts the picture on the left and the details beside it. */
+    layout?: 'grid' | 'list';
 }
 
-export default React.memo(function ProductCard({ id, name, price, images, sizes = [], imageLabels, duration = '6-7 working days', stock, index, vendorId, initialWishlistState = false, description, vendorName, uniqueVendorId, storeSlug, hasSizes = true, hasColors = true, colors = [], vendorRegion, vendorCity, vendorArea, trackStock, vendorBio, vendorDocumented, vendorTier, createdAt, colorStock, sizeStock, variantStock, listingMode = 'shop', whatsappLeadAvailable, hidePrice = false }: ProductCardProps) {
+export default React.memo(function ProductCard({ id, name, price, images, sizes = [], imageLabels, duration = '6-7 working days', stock, index, vendorId, initialWishlistState = false, description, vendorName, uniqueVendorId, storeSlug, hasSizes = true, hasColors = true, colors = [], vendorRegion, vendorCity, vendorArea, trackStock, vendorBio, vendorDocumented, vendorTier, createdAt, colorStock, sizeStock, variantStock, listingMode = 'shop', whatsappLeadAvailable, hidePrice = false, layout = 'grid' }: ProductCardProps) {
     const isBatch = false;
     const currentPrice = price;
 
@@ -867,17 +870,23 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
         : getOptimizedImage(images[0] || '/product-1.jpg', 480, 360);
 
     const showNewArrivalBadge = !isSoldOut && isNewArrivalProduct(createdAt);
+    const isList = layout === 'list';
+    const followVendorId = String(
+        (typeof vendorId === 'object' && vendorId !== null ? (vendorId._id || vendorId.id) : vendorId) || ''
+    );
 
     return (
         <>
             <div
                 data-product-id={id}
                 onClick={openStoreProduct}
-                style={{ contentVisibility: 'auto', containIntrinsicSize: '280px 420px' }}
-                className="bg-white rounded-xl overflow-hidden group hover:shadow-md transition-shadow duration-200 cursor-pointer will-change-auto"
+                style={{ contentVisibility: 'auto', containIntrinsicSize: isList ? '360px 220px' : '280px 420px' }}
+                className={`bg-white rounded-xl overflow-hidden group hover:shadow-md transition-shadow duration-200 cursor-pointer will-change-auto ${isList ? 'flex flex-row items-stretch border border-slate-100' : ''}`}
             >
                 {/* Image Container */}
-                <div className="relative w-full aspect-[4/3] bg-[#f7f8fa] overflow-hidden mb-2.5">
+                <div className={isList
+                    ? 'relative w-32 sm:w-48 shrink-0 min-h-[9rem] bg-[#f7f8fa] overflow-hidden'
+                    : 'relative w-full aspect-[4/3] bg-[#f7f8fa] overflow-hidden mb-2.5'}>
                     {/* New Arrival Badge & Sold Out Overlay */}
                     <div className="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1.5">
                         {showNewArrivalBadge && (
@@ -894,7 +903,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
 
                     {isSoldOut && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-                            <span className="text-[80px] font-black text-slate-900/5 select-none tracking-tighter uppercase rotate-[-25deg]">SOLD</span>
+                            <span className={`${isList ? 'text-[40px]' : 'text-[80px]'} font-black text-slate-900/5 select-none tracking-tighter uppercase rotate-[-25deg]`}>SOLD</span>
                         </div>
                     )}
 
@@ -904,7 +913,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                             src={thumbSrc}
                             alt={name}
                             fill
-                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            sizes={isList ? '(max-width: 640px) 128px, 192px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'}
                             loading={index < 4 ? 'eager' : 'lazy'}
                             decoding="async"
                             unoptimized
@@ -915,7 +924,7 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
                 </div>
 
                 {/* Info Section */}
-                <div className="space-y-1.5 px-2.5 sm:px-3 pb-2.5 sm:pb-3">
+                <div className={isList ? 'flex-1 min-w-0 space-y-1.5 p-2.5 sm:p-3' : 'space-y-1.5 px-2.5 sm:px-3 pb-2.5 sm:pb-3'}>
                     <h3 className="font-heading font-bold text-slate-900 text-sm leading-snug line-clamp-1 group-hover:text-brand-lemon transition-colors">
                         {name}
                     </h3>
@@ -1003,12 +1012,20 @@ export default React.memo(function ProductCard({ id, name, price, images, sizes 
 
                     {/* Quick Action Buttons */}
                     <div className="flex flex-col sm:grid sm:grid-cols-2 gap-1.5 relative z-20" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            onClick={openStoreProduct}
-                            className="flex items-center justify-center py-2.5 px-3 rounded-full border border-slate-900 text-[10px] font-bold text-slate-900 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] whitespace-nowrap touch-manipulation relative z-50 !cursor-pointer !pointer-events-auto"
-                        >
-                            Learn More
-                        </button>
+                        <FollowVendorButton
+                            vendorId={followVendorId}
+                            shopName={vendorName}
+                            followClassName="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full border border-slate-900 text-[10px] font-bold text-slate-900 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] whitespace-nowrap touch-manipulation relative z-50 !cursor-pointer !pointer-events-auto"
+                            followingClassName="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full border border-slate-100 text-[10px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all active:scale-[0.98] whitespace-nowrap touch-manipulation relative z-50 !cursor-pointer !pointer-events-auto"
+                            ownShop={
+                                <button
+                                    onClick={openStoreProduct}
+                                    className="flex items-center justify-center py-2.5 px-3 rounded-full border border-slate-900 text-[10px] font-bold text-slate-900 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] whitespace-nowrap touch-manipulation relative z-50 !cursor-pointer !pointer-events-auto"
+                                >
+                                    Learn More
+                                </button>
+                            }
+                        />
                         {showShop && (
                         <button
                             onClick={handleBuyNow}

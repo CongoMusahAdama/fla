@@ -18,6 +18,7 @@ import { resolveStoreTheme, storeThemeStyle } from '@/lib/store-theme';
 import { useProductCategories } from '@/hooks/useProductCategories';
 import Footer from '@/components/Footer';
 import { WhatsAppLeadButton } from '@/components/WhatsAppLeadButton';
+import { FollowVendorButton } from '@/components/FollowVendorButton';
 import { isVendorWhatsappPaused, notifyVendorWhatsappPaused, subscribeVendorWhatsappPaused } from '@/lib/whatsapp-clicks';
 
 const CATEGORY_DROPDOWN_PANEL =
@@ -355,14 +356,22 @@ export default function VendorStorePage() {
           ) : (
             <p className="text-sm text-slate-400 flex-1">Welcome to {shopName} on FLA.</p>
           )}
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center justify-center gap-2 shrink-0 px-5 py-3 rounded-full bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied' : 'Copy store link'}
-          </button>
+          <div className="flex gap-2 shrink-0 w-full md:w-auto">
+            <FollowVendorButton
+              vendorId={String(vendor._id || '')}
+              shopName={shopName}
+              followClassName="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors"
+              followingClassName="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-colors"
+            />
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full border border-slate-900 bg-white text-slate-900 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-colors"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copied' : 'Copy store link'}
+            </button>
+          </div>
         </div>
       </section>
 

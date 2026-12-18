@@ -89,6 +89,15 @@ export class CommunityService {
     return this.shapePost(post, liked, following.has(vendorId));
   }
 
+  /** Which of these shops the viewer follows, for Follow buttons on product cards and store pages. */
+  async followingStatus(vendorIds: string[], actor: Actor, deviceId?: string) {
+    const ids = [...new Set(vendorIds.map((id) => String(id).trim()))]
+      .filter((id) => Types.ObjectId.isValid(id))
+      .slice(0, 100);
+    const followed = await this.followedVendorIds(actorKeyFor(actor, deviceId), ids);
+    return { following: [...followed] };
+  }
+
   /** Follow or unfollow a vendor. The vendor is told about a new follower once per person. */
   async toggleFollow(vendorId: string, actor: Actor, deviceId?: string) {
     if (!this.followModel) throw new BadRequestException('Following is not available.');

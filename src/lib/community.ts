@@ -186,12 +186,59 @@ export async function toggleFollowVendor(vendorId: string, token?: string | null
     headers: headers(token, true),
     body: JSON.stringify(token ? {} : { deviceId: getDeviceId() }),
   });
-  return read<{ following: boolean; followerCount: number }>(res);
+  const data = await read<{ following: boolean; followerCount: number }>(res);
+  followCache.set(vendorId, data.following);
+  return data;
 }
 
 /** Every card for the same vendor shows the same Follow state. */
 export const FOLLOW_EVENT = 'fla-follow-changed';
 export type FollowChange = { vendorId: string; following: boolean };
+
+// Follow state for product cards and store pages. Cards that appear together
+// are looked up in one request instead of one each.
+const followCache = new Map<string, boolean>();
+let followCacheToken: string | null | undefined;
+let followQueue = new Map<string, ((following: boolean) => void)[]>();
+let followTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function flushFollowQueue(token: string | null) {
+  const queue = followQueue;
+  followQueue = new Map();
+  followTimer = null;
+  const ids = [...queue.keys()];
+  let followed = new Set<string>();
+  try {
+    const q = new URLSearchParams({ vendorIds: ids.join(',') });
+    if (!token) q.set('deviceId', getDeviceId());
+    const res = await fetch(`${api()}/community/vendors/following?${q}`, { headers: headers(token), cache: 'no-store' });
+    followed = new Set((await read<{ following: string[] }>(res)).following);
+    ids.forEach((id) => followCache.set(id, followed.has(id)));
+  } catch {
+    // Show "Follow"; a tap still asks the server.
+  }
+  queue.forEach((waiters, id) => waiters.forEach((done) => done(followed.has(id))));
+}
+
+/** Whether this person (or guest phone) follows the shop. */
+export function isFollowingVendor(vendorId: string, token?: string | null): Promise<boolean> {
+  const who = token || null;
+  if (followCacheToken !== who) {
+    followCache.clear();
+    followCacheToken = who;
+  }
+  const known = followCache.get(vendorId);
+  if (known !== undefined) return Promise.resolve(known);
+  return new Promise((resolve) => {
+    followQueue.set(vendorId, [...(followQueue.get(vendorId) || []), resolve]);
+    if (followQueue.size >= 100) {
+      if (followTimer) clearTimeout(followTimer);
+      flushFollowQueue(who);
+    } else if (!followTimer) {
+      followTimer = setTimeout(() => flushFollowQueue(who), 40);
+    }
+  });
+}
 
 export type CommunityStats = { followers: number; posts: number; likes: number; comments: number };
 

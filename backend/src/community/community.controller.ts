@@ -74,6 +74,14 @@ export class CommunityController {
     return this.community.getPost(id, req.user, deviceId);
   }
 
+  /** Which of these shops (comma-separated ids) the viewer follows. */
+  @SkipThrottle()
+  @Get('vendors/following')
+  @UseGuards(OptionalJwtAuthGuard)
+  followingStatus(@Query('vendorIds') vendorIds: string, @Query('deviceId') deviceId: string, @Request() req: Req) {
+    return this.community.followingStatus(String(vendorIds || '').split(','), req.user, deviceId);
+  }
+
   /** Follow or unfollow a vendor. Guests are remembered by their browser id. */
   @Post('vendors/:vendorId/follow')
   @UseGuards(OptionalJwtAuthGuard)

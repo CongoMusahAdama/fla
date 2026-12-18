@@ -46,7 +46,26 @@ export default function Home() {
   const [activeRegion, setActiveRegion] = useState('');
   const [activeCity, setActiveCity] = useState('');
   const [activeArea, setActiveArea] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const restoredFiltersRef = useRef(false);
+
+  // Remember grid or list on this device.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('fla_home_view') === 'list') setViewMode('list');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const chooseViewMode = (mode: 'grid' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('fla_home_view', mode);
+    } catch {
+      // ignore
+    }
+  };
   const skipPlaceCookieWrite = useRef(true);
 
   // Restore the last city and area, including a cleared search.
@@ -209,10 +228,22 @@ export default function Home() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" className="p-2.5 bg-brand-lemon text-slate-900 rounded-md shadow-sm" aria-label="Grid view">
+              <button
+                type="button"
+                onClick={() => chooseViewMode('grid')}
+                aria-pressed={viewMode === 'grid'}
+                className={`p-2.5 rounded-md transition-colors ${viewMode === 'grid' ? 'bg-brand-lemon text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-900 border border-slate-200'}`}
+                aria-label="Grid view"
+              >
                 <LayoutGrid className="w-4 h-4" />
               </button>
-              <button type="button" className="p-2.5 text-slate-400 hover:text-slate-900 border border-slate-200 rounded-md transition-colors" aria-label="List view">
+              <button
+                type="button"
+                onClick={() => chooseViewMode('list')}
+                aria-pressed={viewMode === 'list'}
+                className={`p-2.5 rounded-md transition-colors ${viewMode === 'list' ? 'bg-brand-lemon text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-900 border border-slate-200'}`}
+                aria-label="List view"
+              >
                 <List className="w-4 h-4" />
               </button>
             </div>
@@ -343,7 +374,9 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5">
+          <div className={viewMode === 'list'
+            ? 'grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4'
+            : 'grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5'}>
             {error && (
               <div className="col-span-full py-4 text-center text-red-500 bg-red-50 rounded-xl border border-red-100 font-medium">
                 {error}
@@ -351,7 +384,7 @@ export default function Home() {
             )}
             {loading ? (
               Array(8).fill(0).map((_, i) => (
-                <div key={i} className="aspect-[4/3] bg-[#f7f8fa] animate-pulse rounded-xl border border-slate-100" />
+                <div key={i} className={`${viewMode === 'list' ? 'h-36' : 'aspect-[4/3]'} bg-[#f7f8fa] animate-pulse rounded-xl border border-slate-100`} />
               ))
             ) : products.length > 0 ? (
               products.map((product, index) => (
@@ -388,6 +421,7 @@ export default function Home() {
                   whatsappLeadAvailable={product.whatsappLeadAvailable}
                   hidePrice={product.hidePrice}
                   index={index % HOME_PAGE_SIZE}
+                  layout={viewMode}
                 />
               ))
             ) : (
